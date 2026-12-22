@@ -41,6 +41,7 @@
 | Capability | What it gives you |
 |---|---|
 | 📈 **Live forecast** | The revenue → gross profit → EBITDA → net profit bridge recalculates on every change, next to closing cash, liquidity, credit rating, staffing and output → sales. |
+| 🗺 **Interactive influence map** | 35 factors and 67 links inspired by Democracy 4: circle size is influence, line thickness is link strength, green and red show same-direction and opposite links. Click for details and a jump to the section; search, zoom and dragging are included. |
 | 🧭 **Forecast-versus-actual debrief** | After each turn: forecast / actual / deviation, the period’s events, the focus for the next half-year and your forecast accuracy across the game (MAPE for revenue, EBITDA and net profit). |
 | ⚠️ **Warnings with a “Fix →” link** | Worker shortage, cash gap, loan covenants, advertising entry barrier — every warning leads straight to the field that needs attention. |
 | ↩️ **Reversible decisions** | Changed fields are highlighted; any decision of the half-year reverts with ↺ or “Revert all”. |
@@ -63,6 +64,28 @@ flowchart LR
 2. **Decisions** — eight functional sections: marketing, production, R&D and capex, people, procurement, logistics, finance, strategy.
 3. **End of period** — a pre-flight check shows the consequences; competitors move and the market allocates demand.
 4. **Debrief** — forecast versus actual, deviations, period events and the focus for the next half-year.
+
+## 🗺 Influence map
+
+An interactive map of factors, decisions and results — inspired by the influence screen of **Democracy 4**.
+
+<img src="docs/assets/screenshots/map-ru-dark.png" alt="Turnover interactive influence map: 35 factors and 67 links" width="100%">
+
+- **Circle = influence.** A node’s radius equals the sum of all its link strengths: Product appeal, Net profit and Demand and sales are the largest hubs.
+- **Line = link strength.** Line thickness is the strength of influence, chevrons show the direction, colour shows the sign: green is a same-direction link, red is opposite, dashed grey depends on conditions.
+- **Live data.** Badges on nodes show current values: revenue, EBITDA, net profit, cash, price, demand, unit cost, rating. The map recalculates after every turn.
+- **From insight to action.** Clicking a circle opens a panel with a description, incoming and outgoing links (strength in percent) and an “Open this section in the game” button.
+- **Navigation.** Search across factors, filter by five groups, zoom with the wheel and buttons, drag the background and the circles, keyboard focus and Esc.
+
+<sub>Screenshot: dark theme, Russian interface. In the game the map lives under <b>Knowledge → Influence map</b>; the reference tables (model chains, scientific models, decisions and the measure catalogue) remain below it.</sub>
+
+<details>
+<summary><b>Detail panel: clicking “Net profit”</b></summary>
+<br>
+
+![Detail panel of the selected factor](docs/assets/screenshots/map-selected-ru-dark.png)
+
+</details>
 
 ## 🧩 Starting products
 
@@ -147,13 +170,14 @@ oborot/
 - **Pure HTML + CSS + JavaScript** — no frameworks, no build step, no dependencies.
 - **One self-contained file**, `oborot-simulator-v7.html` — no external fonts, scripts or network requests; works offline.
 - **Project website** — a static `index.html` with a bilingual interface, dark and light themes and a screenshot gallery, published on GitHub Pages.
-- **Verified:** 16 sections × all tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors and 0 findings in the final test run.
+- **Verified:** 16 sections × all tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors and 0 findings in the final test run; the interactive influence map (35 nodes, 67 links) was separately tested in RU/EN, light and dark themes and at 1440/1280/1024/820/390 px widths.
 
 ## 🗺 Roadmap
 
 - [ ] **v8 · Regulatory fixes:** 25% profit tax, 22% VAT, 1.0–1.5% land tax, statutory bankruptcy rules, overdraft limit of 3–5% of half-year revenue.
 - [ ] **v8 · Calibration:** demand elasticities, diffusion speed, adstock, cost of capital, competitive dynamics.
 - [ ] **Interface:** forecast scenarios and ranges, a “half-year wizard”, a training sandbox, a mobile-friendly layout for dense tables.
+- [x] **Influence map:** an interactive Democracy 4-style graph — 35 factors, 67 links, live values, search, zoom and dragging.
 - [x] **v7:** redesigned interface, live forecast, period debrief, three starting products, RU/EN, themes.
 
 Ideas and bug reports are welcome in [Issues](https://github.com/k-eer/oborot/issues).

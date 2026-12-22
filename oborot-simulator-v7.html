@@ -3206,6 +3206,22 @@ const ICONS = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',
+  tag: '<path d="M3 12.5V4h8.5L21 13.5 13.5 21z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  percent: '<path d="M5 19L19 5"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>',
+  bank: '<path d="M3 9.5L12 4l9 5.5z"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20.5h18M3 9.5h18"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M14.5 3.2A9 9 0 0 1 20.8 9.5h-6.3z"/>',
+  usercheck: '<circle cx="10" cy="8" r="3.5"/><path d="M3 20a7 7 0 0 1 12.5-4.3"/><path d="M16 18l2 2 4-4.5"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  tax: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+  zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  cycle: '<path d="M4 12a8 8 0 0 1 13.6-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.7L4 16M4 20v-4h4"/>',
+  gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.2"/>',
+  gem: '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 9l3 11 3-11-3-5z"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
+  locate: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -3497,7 +3513,7 @@ const NAV = [
     { id: 'log', icon: 'list', ru: 'Журнал', en: 'Event log', dRu: 'События и итоги каждого полугодия', dEn: 'Events and results of every half-year' },
   ] },
   { g: 'knowledge', ru: 'Справка', en: 'Knowledge', items: [
-    { id: 'map', icon: 'network', ru: 'Карта влияний', en: 'Influence map', dRu: 'Что на что влияет, какие условия ограничивают решения, научные модели', dEn: 'What affects what, which conditions limit decisions, scientific models' },
+    { id: 'map', icon: 'network', ru: 'Карта влияний', en: 'Influence map', dRu: 'Интерактивная карта связей: круги — факторы, линии — влияние; плюс справочник моделей и решений', dEn: 'Interactive influence map: circles are factors, lines are links; plus a reference of models and decisions' },
     { id: 'help', icon: 'book', ru: 'Правила', en: 'Rules', dRu: 'Как устроена игра: рынок, производство, персонал, финансы, оценка', dEn: 'How the game works: market, production, people, finance, valuation' },
     { id: 'glossary', icon: 'help', ru: 'Глоссарий', en: 'Glossary', dRu: 'Термины и показатели простым языком', dEn: 'Terms and metrics in plain language' },
   ] },
@@ -3652,6 +3668,7 @@ function restoreFocus(f) { if (!f) return; const el = Array.from(document.queryS
 function render() {
   if (!S) return;
   const c = me(), over = isOver();
+  document.body.classList.toggle('view-map', VIEW === 'map');
   for (const k in TECHS) D().techEquip[k] = D().techEquip[k] || {};
   const sb = $('#sidebar'), rl = $('#rail');
   const sc = { side: sb ? sb.scrollTop : 0, rail: rl ? rl.scrollTop : 0, tw: Array.from(document.querySelectorAll('.tablewrap')).map((e) => [e.scrollLeft, e.scrollTop]), y: window.scrollY };
@@ -3662,6 +3679,7 @@ function render() {
   $('#app').innerHTML = topbar(c, over) + `<div class="shell ${over ? 'no-rail' : ''}">${sidebar(over)}<main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail ${RAIL_OPEN ? 'open' : ''}" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${forecastPanel()}</aside>`}</div>`;
   const sb2 = $('#sidebar'), rl2 = $('#rail'); if (sb2) sb2.scrollTop = sc.side; if (rl2) rl2.scrollTop = sc.rail;
   Array.from(document.querySelectorAll('.tablewrap')).forEach((e, i) => { if (sc.tw[i]) { e.scrollLeft = sc.tw[i][0]; e.scrollTop = sc.tw[i][1]; } });
+  if (typeof window !== 'undefined' && VIEW === 'map' && typeof window.__imapMount === 'function') { try { window.__imapMount(); } catch (err) { console.error(err); } }
   window.scrollTo(0, sc.y);
   restoreFocus(f);
 }
@@ -6807,6 +6825,185 @@ if (typeof document !== 'undefined' && document.head && !document.getElementById
 .im-legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12.5px}
 .im-ok{color:var(--good);font-weight:600}
 .im-lock{color:var(--warn);font-weight:600}
+
+/* ===== интерактивная карта влияний (в духе Democracy 4) ===== */
+body.view-map .shell{grid-template-columns:var(--side) minmax(0,1fr)}
+body.view-map .rail{display:none}
+body.view-map .rail-toggle{display:none}
+@media (max-width:980px){body.view-map .shell{grid-template-columns:minmax(0,1fr)}}
+.gc-dec{--c:#1f7fe0}.gc-mkt{--c:#0c93a1}.gc-ops{--c:#d97a16}.gc-fin{--c:#6a55e0}.gc-val{--c:#159a5c}
+[data-theme="dark"] .gc-dec{--c:#4f9bff}[data-theme="dark"] .gc-mkt{--c:#27bfd0}[data-theme="dark"] .gc-ops{--c:#f0a23c}[data-theme="dark"] .gc-fin{--c:#9a88ff}[data-theme="dark"] .gc-val{--c:#3fd08a}
+.imap{--imap-h:clamp(540px,calc(100vh - 300px),750px);--im-pos:#2f9e4f;--im-neg:#d94a36;--im-neu:#8a96aa;--im-chev:#ffffff;--im-node-fill:var(--surface);position:relative;border:1px solid var(--line-2);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+[data-theme="dark"] .imap{--im-pos:#3fc46b;--im-neg:#ff6a55;--im-neu:#8492aa;--im-node-fill:#141b2a}
+.imap-top{display:flex;align-items:stretch;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 12px 0 0;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--surface-2),var(--surface))}
+.imap-stats{display:flex;align-items:stretch;flex-wrap:wrap}
+.imap-stat{padding:9px 16px;border-right:1px solid var(--line);min-width:112px}
+.imap-stat span{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.imap-stat b{display:block;font-size:18px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.imap-stat b.neg{color:var(--bad)}
+.imap-stat small{font-size:11px;font-weight:600;color:var(--muted);margin-left:2px}
+.imap-top-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 4px 8px 0;margin-left:auto}
+.imap-prods{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}
+.imap-prod{padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;border:0;background:transparent;white-space:nowrap}
+.imap-prod:hover{color:var(--ink)}
+.imap-prod.on{background:var(--accent);color:#fff}
+.imap-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.imap-legend span{display:inline-flex;align-items:center;gap:6px}
+.im-lg{display:inline-block;width:26px;height:0;border-top:4px solid var(--im-pos);border-radius:3px}
+.im-lg.neg{border-top-color:var(--im-neg)}
+.im-lg.neu{border-top:3px dashed var(--im-neu)}
+.imap-body{display:flex;align-items:stretch}
+.imap-side{flex:0 0 242px;width:242px;height:var(--imap-h);display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line);background:var(--surface-2)}
+.imap-side-top{padding:12px 12px 10px;border-bottom:1px solid var(--line);flex:none}
+.imap-kicker{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:9px;background:linear-gradient(135deg,#1c7ed6,#2f6fed);color:#fff;font-size:12.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;box-shadow:0 6px 16px -8px rgba(28,126,214,.8)}
+.imap-kicker .ic{width:15px;height:15px}
+.imap-kicker em{margin-left:auto;font-style:normal;font-weight:700;font-size:11px;opacity:.85;letter-spacing:.02em;text-transform:none}
+.imap-side-sub{margin-top:7px;font-size:11.5px;color:var(--muted);font-weight:600}
+.imap-search{position:relative;margin:8px 12px 6px;flex:none}
+.imap-search .ic{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--muted);pointer-events:none}
+.imap-search input{width:100%;padding:7px 9px 7px 30px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:12.5px;color:var(--ink);outline:none}
+.imap-search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.imap-side-scroll{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 12px}
+.imap-grp{display:block;width:100%;text-align:left;padding:8px 9px 7px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;margin-bottom:2px;transition:background .15s,border-color .15s}
+.imap-grp:hover{background:var(--surface-3)}
+.imap-grp.on{background:var(--surface);border-color:var(--line-2);box-shadow:0 2px 6px -3px rgba(16,24,40,.25)}
+.imap-grp-top{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--ink)}
+.imap-grp-top i{width:9px;height:9px;border-radius:50%;background:var(--c,var(--accent));flex:none}
+.imap-grp-top em{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.imap-bar{display:block;height:5px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-top:6px}
+.imap-bar i{display:block;height:100%;border-radius:99px;background:var(--c,var(--accent));transition:width .45s cubic-bezier(.2,.8,.2,1)}
+.imap-grp small{display:block;margin-top:4px;font-size:10.5px;color:var(--muted);font-weight:500}
+.imap-mini-h{margin:12px 5px 5px;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.imap-topitem{display:flex;align-items:center;gap:7px;width:100%;padding:6px 7px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;font-size:12px;color:var(--ink-2)}
+.imap-topitem:hover{background:var(--surface-3);color:var(--ink)}
+.imap-topitem i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--accent));flex:none}
+.imap-topitem b{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.imap-topitem .imap-bar{width:44px;flex:none;margin:0}
+.imap-topitem em{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);width:30px;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.imap-results{display:flex;flex-direction:column;gap:2px}
+.imap-res{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;font-size:12.5px;color:var(--ink-2)}
+.imap-res:hover{background:var(--surface-3);color:var(--ink)}
+.imap-res i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--accent));flex:none}
+.imap-res b{font-weight:650;flex:1;min-width:0}
+.imap-res small{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.imap-nores{padding:14px 8px;font-size:12.5px;color:var(--muted)}
+.imap-guide{margin:12px 4px 0;font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:10px}
+.imap-guide summary{cursor:pointer;font-weight:700;color:var(--ink-2);font-size:12px}
+.imap-guide ul{margin:7px 0 0;padding-left:16px;display:grid;gap:4px;line-height:1.45}
+.imap-guide li::marker{color:var(--accent)}
+.imap-back{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 4px;margin:-2px 0 8px -4px;border:0;border-radius:7px;background:transparent;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--accent)}
+.imap-back:hover{background:var(--accent-soft)}
+.imap-det-head{display:flex;align-items:center;gap:10px}
+.imap-det-ico{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;background:var(--c,var(--accent));color:#fff;box-shadow:0 6px 14px -6px var(--c,var(--accent))}
+.imap-det-ico .ic{width:22px;height:22px}
+.imap-det-titles{min-width:0}
+.imap-det-name{font-size:16px;font-weight:800;line-height:1.15}
+.imap-det-grp{display:inline-flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;font-weight:700;color:var(--muted)}
+.imap-det-grp i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--accent))}
+.imap-det-val{display:flex;flex-direction:column;gap:1px;margin-top:9px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.imap-det-val span{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.imap-det-val b{font-size:14px;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}
+.imap-det-infl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;margin-top:8px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.imap-det-infl b{margin-left:auto;color:var(--ink);font-variant-numeric:tabular-nums}
+.imap-det-infl .imap-bar{width:100%;flex-basis:100%;margin-top:0}
+.imap-det-desc{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--ink-2)}
+.imap-det-go{margin-top:9px;width:100%}
+.imap-det-sec{margin-bottom:12px}
+.imap-det-sec h4{display:flex;align-items:center;gap:6px;margin:0 2px 5px;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.imap-det-sec h4 em{font-style:normal;font-weight:700;color:var(--muted);letter-spacing:0}
+.imap-det-sec h4::after{content:"";flex:1;height:1px;background:var(--line)}
+.imap-link{display:flex;align-items:flex-start;gap:7px;width:100%;padding:7px 7px;border:0;border-radius:9px;background:transparent;cursor:pointer;text-align:left;margin-bottom:2px;transition:background .15s}
+.imap-link:hover{background:var(--surface-3)}
+.imap-link-sign{flex:none;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;font-size:13px;font-weight:900;line-height:1;margin-top:1px;background:var(--surface-3);color:var(--muted)}
+.imap-link.pos .imap-link-sign{background:rgba(47,158,79,.16);color:var(--im-pos)}
+.imap-link.neg .imap-link-sign{background:rgba(217,74,54,.15);color:var(--im-neg)}
+.imap-link.neu .imap-link-sign{background:var(--surface-3);color:var(--im-neu)}
+.imap-link-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.imap-link-main b{font-size:12.5px;font-weight:700;color:var(--ink);line-height:1.25}
+.imap-link-main small{font-size:10.5px;line-height:1.35;color:var(--muted)}
+.imap-link-bar{display:block;height:3px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-top:3px}
+.imap-link-bar i{display:block;height:100%;border-radius:99px}
+.imap-link.pos .imap-link-bar i{background:var(--im-pos)}
+.imap-link.neg .imap-link-bar i{background:var(--im-neg)}
+.imap-link.neu .imap-link-bar i{background:var(--im-neu)}
+.imap-link-str{flex:none;font-size:11px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:2px;min-width:32px;text-align:right}
+.imap-empty{padding:8px;font-size:12px;color:var(--muted)}
+.imap-canvas{position:relative;flex:1;min-width:0;height:var(--imap-h);background:radial-gradient(60% 60% at 46% 40%,rgba(47,111,237,.06),transparent 70%),var(--bg);overflow:hidden}
+.imap-canvas::before{content:"";position:absolute;inset:0;background-image:radial-gradient(var(--line-2) 1px,transparent 1.3px);background-size:24px 24px;opacity:.36;pointer-events:none}
+.imap-viewport{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:pan-y;outline:none}
+.imap-viewport.panning{cursor:grabbing}
+.imap-world{position:absolute;left:0;top:0;width:1160px;height:760px;transform-origin:0 0;will-change:transform}
+.imap-edges{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.imap-edge{opacity:1;transition:opacity .18s ease}
+.imap-edge .imap-line{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.imap-edge.pos{color:var(--im-pos)}
+.imap-edge.neg{color:var(--im-neg)}
+.imap-edge.neu{color:var(--im-neu)}
+.imap-edge.pos .imap-line{stroke:var(--im-pos)}
+.imap-edge.neg .imap-line{stroke:var(--im-neg)}
+.imap-edge.neu .imap-line{stroke:var(--im-neu);stroke-dasharray:6 6;opacity:.72}
+.imap-chev{fill:none;stroke:var(--im-chev);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.imap-arrow{fill:currentColor}
+.imap-edge.dim{opacity:.07}
+.imap-edge.on{opacity:1}
+.imap-nodes{position:absolute;inset:0}
+.imap-node{position:absolute;width:0;height:0;padding:0;border:0;background:none;cursor:grab;z-index:2;touch-action:none;-webkit-tap-highlight-color:transparent;transition:opacity .18s ease}
+.imap-node.dragging{cursor:grabbing;z-index:9}
+.imap-node:hover,.imap-node:focus-visible{z-index:6}
+.imap-node.sel{z-index:7}
+.imap-node.dim{opacity:.2}
+.imap-node.dim:hover{opacity:.78}
+.imap-circle{position:absolute;left:0;top:0;width:calc(var(--r)*2px);height:calc(var(--r)*2px);transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;background:var(--im-node-fill);color:var(--c);border:calc(var(--r)*.115px) solid var(--c);box-shadow:0 6px 16px -8px rgba(16,24,40,.45);transition:transform .16s ease,box-shadow .16s ease}
+.imap-node.g-dec .imap-circle,.imap-node.hero .imap-circle{background:var(--c);color:#fff;border-color:var(--c);box-shadow:0 10px 24px -10px var(--c)}
+.imap-circle .ic{width:calc(var(--r)*.98px);height:calc(var(--r)*.98px);stroke-width:1.75}
+.imap-node:hover .imap-circle,.imap-node:focus-visible .imap-circle{transform:translate(-50%,-50%) scale(1.06)}
+.imap-node:focus-visible{outline:none}
+.imap-node:focus-visible .imap-circle{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent)}
+.imap-node.sel .imap-circle{box-shadow:0 0 0 4px var(--bg),0 0 0 7px var(--c),0 14px 30px -10px var(--c)}
+.imap-node.nb .imap-circle{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c)}
+.imap-node.dim .imap-circle{box-shadow:none}
+.imap-label{position:absolute;left:0;top:calc(var(--r)*1px + 6px);transform:translateX(-50%);display:block;max-width:190px;padding:3px 9px 3.5px;border-radius:7px;background:#1a78d4;color:#fff;font-size:12.5px;font-weight:700;line-height:1.25;white-space:nowrap;letter-spacing:.005em;box-shadow:0 3px 8px -3px rgba(12,58,120,.55);pointer-events:none;transition:background .15s,box-shadow .15s}
+.imap-node:hover .imap-label{background:#1668bb}
+.imap-node.sel .imap-label,.imap-node.nb .imap-label{background:#0f5aa8;box-shadow:0 0 0 2px var(--c)}
+[data-theme="dark"] .imap-label{background:#1f6fc0;color:#f4f8ff}
+[data-theme="dark"] .imap-node:hover .imap-label{background:#2b84dd}
+[data-theme="dark"] .imap-node.sel .imap-label,[data-theme="dark"] .imap-node.nb .imap-label{background:#2b84dd}
+.imap-badge{position:absolute;left:calc(var(--r)*.76px);top:calc(var(--r)*-.76px);transform:translate(-50%,-50%);padding:2px 6px;border-radius:99px;background:var(--surface);border:1.2px solid var(--line-2);color:var(--ink);font-size:10.5px;font-weight:800;line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 3px 8px -3px rgba(16,24,40,.35);pointer-events:none}
+.imap-node.hero .imap-badge{border-color:var(--c)}
+.imap-warn{position:absolute;left:0;top:0;width:calc(var(--r)*2px + 13px);height:calc(var(--r)*2px + 13px);transform:translate(-50%,-50%);border-radius:50%;border:2.5px solid var(--warn);pointer-events:none;animation:imWarn 1.9s ease-out infinite}
+@keyframes imWarn{0%{opacity:.85;transform:translate(-50%,-50%) scale(.94)}70%{opacity:0;transform:translate(-50%,-50%) scale(1.12)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.12)}}
+.imap-zoom{position:absolute;right:12px;bottom:12px;z-index:8;display:flex;flex-direction:column;gap:4px}
+.imap-zbtn{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);cursor:pointer;box-shadow:0 6px 16px -8px rgba(16,24,40,.4);transition:border-color .15s,color .15s,background .15s}
+.imap-zbtn:hover{border-color:var(--accent);color:var(--accent);background:var(--surface-2)}
+.imap-zbtn .ic{width:17px;height:17px;pointer-events:none}
+.imap-tip{position:absolute;left:0;top:0;z-index:12;max-width:250px;padding:8px 11px;border-radius:11px;border:1px solid var(--line-2);background:var(--surface);box-shadow:var(--shadow-lg);font-size:12px;line-height:1.45;color:var(--ink-2);pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s ease,transform .12s ease}
+.imap-tip.on{opacity:1;transform:none}
+.imap-tip b{display:block;font-size:13px;color:var(--ink);margin-bottom:1px}
+.imap-tip .t-g{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+.imap-tip .t-g i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--accent))}
+.imap-tip .t-v{display:block;margin-top:4px;font-size:12px;color:var(--ink);font-weight:650}
+.imap-tip .t-h{display:block;margin-top:3px;font-size:10.5px;color:var(--faint)}
+.imap-foot{display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid var(--line);background:var(--surface-2);font-size:11.5px;color:var(--muted)}
+.imap-hint{display:inline-flex;align-items:center;gap:7px;line-height:1.4}
+.imap-hint .ic{width:14px;height:14px;flex:none;color:var(--accent)}
+.imap-refhead{margin:30px 2px 10px}
+.imap-refk{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.imap-refh{margin:4px 0 4px;font-size:21px;font-weight:800;letter-spacing:-.01em}
+.imap-refp{margin:0;font-size:13.5px;color:var(--muted);max-width:760px;line-height:1.55}
+@media (max-width:1180px){
+  .imap-body{flex-direction:column}
+  .imap-canvas{order:1;flex:none;height:min(66vh,560px);min-height:440px}
+  .imap-side{order:2;flex:none;width:100%;height:auto;max-height:286px;border-right:0;border-top:1px solid var(--line);border-bottom:0}
+  .imap-side-scroll{max-height:136px}
+}
+@media (max-width:620px){
+  .imap-stat{padding:7px 11px;min-width:96px}
+  .imap-stat b{font-size:15.5px}
+  .imap-legend{display:none}
+  .imap-canvas{height:450px;min-height:0}
+  .imap-side{max-height:268px}
+  .imap-side-scroll{max-height:120px}
+}
 `;
   document.head.appendChild(st);
 }
@@ -7029,6 +7226,636 @@ views.map = () => {
     + `<a class="im-anchor" id="im-measures"></a>` + measures
     + `<div class="mt">${more}</div>`;
 };
+
+/* ===== Интерактивная карта влияний (в духе Democracy 4) ===== */
+const IM_W = 1160, IM_H = 760, IM_TOP = 5;
+const IM_GROUPS = [
+  { id: 'dec', n: ['Решения', 'Decisions'] },
+  { id: 'mkt', n: ['Спрос и рынок', 'Demand and market'] },
+  { id: 'ops', n: ['Производство и люди', 'Operations and people'] },
+  { id: 'fin', n: ['Финансы', 'Finance'] },
+  { id: 'val', n: ['Стоимость и результат', 'Value and results'] },
+];
+const IM_NODES = [
+  { id: 'price', g: 'dec', ic: 'tag', x: 66, y: 104, go: 'marketing|price|', n: ['Цена', 'Price'], d: ['Цена за единицу. Через эластичность меняет привлекательность и спрос, а через цену реализации — выручку. Допустимое изменение за полугодие ограничено.', 'Price per unit. Through elasticity it changes appeal and demand, and through the selling price it changes revenue. The allowed change per half-year is limited.'] },
+  { id: 'promo', g: 'dec', ic: 'megaphone', x: 66, y: 200, go: 'marketing|promo|', n: ['Продвижение', 'Promotion'], d: ['Рекламный бюджет и брендинг. Давление рекламы (ADBUDG и adstock) повышает привлекательность, а накопленный охват — узнаваемость. Расходы входят в постоянные.', 'Advertising budget and branding. Ad pressure (ADBUDG and adstock) raises appeal, and accumulated reach builds awareness. Spending sits in operating costs.'] },
+  { id: 'product', g: 'dec', ic: 'flask', x: 66, y: 296, go: 'marketing|product|', n: ['Товар и ОКР', 'Product & R&D'], d: ['Свойства товара, созданные ОКР: физические, функциональные, ассортимент, эстетика и сервис. Каждый сегмент оценивает их по-своему.', 'Product properties created by R&D: physical, functional, assortment, aesthetics and service. Each segment values them differently.'] },
+  { id: 'channels', g: 'dec', ic: 'network', x: 66, y: 392, go: 'marketing|sales|', n: ['Сбытовые каналы', 'Sales channels'], d: ['Развитость каналов сбыта: свои магазины, дилеры, интернет-магазин, опт. Определяет охват сегментов и доступность товара.', 'Development of sales channels: own stores, dealers, online store, wholesale. It drives segment coverage and product availability.'] },
+  { id: 'creditPolicy', g: 'dec', ic: 'percent', x: 66, y: 488, go: 'finance|ar|', n: ['Скидки и кредит', 'Credit policy'], d: ['Скидки и кредитная политика: отсрочка платежа для B2B и госзаказчиков, сконто, объёмные и сезонные скидки. Привлекают покупателей, но растят дебиторку и снижают цену реализации.', 'Discounts and credit policy: deferred payment for B2B and government customers, skonto, volume and seasonal discounts. They attract buyers but grow receivables and lower the realised price.'] },
+  { id: 'dividends', g: 'dec', ic: 'coins', x: 66, y: 584, go: 'strategy|div|', n: ['Дивиденды', 'Dividends'], d: ['Дивиденды акционерам. Поддерживают удовлетворённость собственников, но отвлекают деньги из оборота.', 'Dividends to shareholders. They keep owners satisfied but take cash out of the business.'] },
+  { id: 'outputPlan', g: 'dec', ic: 'sliders', x: 196, y: 74, go: 'production|prod|', n: ['План выпуска', 'Output plan'], d: ['План выпуска и число смен. Задаёт желаемый объём производства, повышает потребность в рабочих и загрузку линий.', 'Output plan and number of shifts. It sets the desired production volume, raises the need for workers and loads the lines.'] },
+  { id: 'people', g: 'dec', ic: 'users', x: 196, y: 170, go: 'staff|hire|', n: ['Найм и обучение', 'Hiring & training'], d: ['Найм, оклады и обучение. Формируют укомплектованность, квалификацию и фонд оплаты труда.', 'Hiring, salaries and training. They shape staffing, skills and the payroll.'] },
+  { id: 'materials', g: 'dec', ic: 'cart', x: 196, y: 266, go: 'purchase||', n: ['Закупки и сырьё', 'Procurement'], d: ['Закупки: поставщики, качество сырья и условия поставки. Качество сырья определяет брак и поломки, а цена — переменные затраты.', 'Procurement: suppliers, material quality and delivery terms. Material quality drives defects and breakdowns; its price drives variable costs.'] },
+  { id: 'invest', g: 'dec', ic: 'layers', x: 196, y: 362, go: 'rnd|invest|', n: ['Инвестиции', 'Capex & investment'], d: ['Инвестиции в линии, площади и технологии. Расширяют мощность и снижают себестоимость, но требуют денег сейчас.', 'Investment in lines, floor space and technology. It expands capacity and lowers unit cost, but needs cash today.'] },
+  { id: 'debt', g: 'dec', ic: 'bank', x: 196, y: 480, go: 'finance|credit|', n: ['Кредиты', 'Loans'], d: ['Кредиты, проектные линии и овердрафт. Дают деньги сейчас, но добавляют проценты и снижают кредитный рейтинг.', 'Loans, project facilities and overdraft. They provide cash now but add interest and lower the credit rating.'] },
+  { id: 'attract', g: 'mkt', ic: 'target', x: 372, y: 150, go: 'marketing|env|', n: ['Привлекательность', 'Product appeal'], d: ['Привлекательность товара в глазах покупателей по модели MCI: цена, качество, бренд, каналы, реклама, гарантия и позиционирование. Из неё складывается доля рынка.', 'Product appeal in buyers’ eyes under the MCI model: price, quality, brand, channels, advertising, warranty and positioning. It determines market share.'] },
+  { id: 'awareness', g: 'mkt', ic: 'star', x: 346, y: 296, go: 'marketing|promo|', n: ['Узнаваемость', 'Brand awareness'], d: ['Узнаваемость бренда. Растёт от рекламы по модели Видейла — Вулфа и медленно забывается; усиливает бренд в привлекательности.', 'Brand awareness. It grows with advertising (Vidale–Wolfe) and fades slowly; it strengthens the brand factor of appeal.'] },
+  { id: 'demand', g: 'mkt', ic: 'cart', x: 530, y: 120, go: 'marketing|price|', n: ['Спрос и продажи', 'Demand and sales'], d: ['Продажи в единицах: сколько товара купил рынок. Ограничены спросом, запасом готовой продукции и каналами. Основа выручки и доли рынка.', 'Unit sales: how much the market bought. Capped by demand, finished-goods stock and channels. The base of revenue and market share.'] },
+  { id: 'share', g: 'mkt', ic: 'pie', x: 664, y: 66, go: 'marketing|env|', n: ['Доля рынка', 'Market share'], d: ['Доля компании на рынке продукта — продажи относительно ёмкости рынка. Растёт с привлекательностью и падает от конкуренции.', 'The company’s share of the product market — sales relative to market capacity. It grows with appeal and shrinks with competition.'] },
+  { id: 'rivals', g: 'mkt', ic: 'flag', x: 648, y: 208, go: 'rating||', n: ['Конкуренты', 'Competitors'], d: ['Конкуренты: их цены, качество, реклама и выход на новые рынки. Забирают часть спроса и ограничивают долю.', 'Competitors: their prices, quality, advertising and entry into new markets. They take demand and cap your share.'] },
+  { id: 'macro', g: 'mkt', ic: 'globe', x: 505, y: 300, go: 'overview||', n: ['Внешняя среда', 'Macro environment'], d: ['Внешняя среда: инфляция, ключевая ставка, покупательная способность, мода и геополитика. Меняет спрос, издержки, ставки и стоимость капитала.', 'Business environment: inflation, key rate, purchasing power, fashion and geopolitics. It moves demand, costs, interest rates and the cost of capital.'] },
+  { id: 'capacity', g: 'ops', ic: 'factory', x: 352, y: 442, go: 'production|prem|', n: ['Мощность и площади', 'Plant capacity'], d: ['Производственная мощность: линии, смены и площади. Верхний предел выпуска; нехватка площадей режет мощность пропорционально.', 'Production capacity: lines, shifts and floor space. The ceiling for output; a floor-space shortage cuts capacity proportionally.'] },
+  { id: 'staffing', g: 'ops', ic: 'usercheck', x: 338, y: 592, go: 'staff|res|', n: ['Укомплектованность', 'Staffing & skills'], d: ['Укомплектованность и квалификация: рабочие, ИТР и управленцы. Нехватка людей ограничивает выпуск, а квалификация снижает брак.', 'Staffing and skills: workers, engineers and managers. A shortage limits output, while skills reduce defects.'] },
+  { id: 'production', g: 'ops', ic: 'box', x: 500, y: 470, go: 'production|prod|', n: ['Выпуск', 'Output'], d: ['Выпуск годной продукции в единицах. Ограничен мощностью, людьми, материалами и планом; пополняет склад и даёт эффект кривой опыта.', 'Good output in units. Limited by capacity, people, materials and the plan; it replenishes inventory and drives the experience curve.'] },
+  { id: 'inventory', g: 'ops', ic: 'truck', x: 640, y: 444, go: 'stock||', n: ['Запасы и логистика', 'Inventory & logistics'], d: ['Запасы готовой продукции, сырья и материалов. Страхуют от дефицита и перебоев, но связывают деньги; при нехватке продажи теряются.', 'Finished-goods, material and component inventory. It insures against shortages but ties up cash; a shortfall loses sales.'] },
+  { id: 'quality', g: 'ops', ic: 'shield', x: 480, y: 648, go: 'production|qc|', n: ['Качество и брак', 'Quality & defects'], d: ['Качество у потребителя: брак, поломки, гарантия и сервис. Высокое качество повышает привлекательность и снижает гарантийные расходы.', 'Quality as the customer sees it: defects, breakdowns, warranty and service. Higher quality raises appeal and lowers warranty costs.'] },
+  { id: 'unitcost', g: 'ops', ic: 'calc', x: 588, y: 556, go: 'finance|costs|', n: ['Себестоимость', 'Unit cost'], d: ['Себестоимость единицы: сырьё, энергия, труд, брак и эффект кривой опыта. Растёт с инфляцией, падает с ростом выпуска и технологиями.', 'Unit cost: materials, energy, labour, defects and the experience curve. It rises with inflation and falls with output and technology.'] },
+  { id: 'cogs', g: 'fin', ic: 'coins', x: 728, y: 574, go: 'finance|costs|', n: ['Переменные затраты', 'Variable costs'], d: ['Переменные затраты: сырьё с доставкой, энергия, утилизация и оплата труда рабочих. Растут с выпуском и ценами на сырьё.', 'Variable costs: materials with delivery, energy, disposal and worker wages. They grow with output and material prices.'] },
+  { id: 'opex', g: 'fin', ic: 'list', x: 682, y: 318, go: 'finance|costs|', n: ['Постоянные расходы', 'Operating costs'], d: ['Постоянные и операционные расходы: реклама, персонал ИТР и АУП, аренда, ОКР, сбыт, амортизация. Съедают часть валовой прибыли.', 'Fixed and operating costs: advertising, engineers and managers, rent, R&D, sales, depreciation. They consume part of gross profit.'] },
+  { id: 'revenue', g: 'fin', ic: 'receipt', x: 762, y: 170, go: 'finance|pl|', n: ['Выручка', 'Revenue'], d: ['Выручка за полугодие: проданные единицы × цена реализации. Верхняя строка моста прибыли.', 'Revenue for the half-year: units sold × selling price. The top line of the profit bridge.'] },
+  { id: 'ebitda', g: 'fin', ic: 'chart', x: 860, y: 366, go: 'finance|pl|', n: ['EBITDA', 'EBITDA'], d: ['Прибыль до процентов, налогов и амортизации. Показывает, сколько зарабатывает сам бизнес до финансовых решений.', 'Earnings before interest, taxes and depreciation. It shows how much the business earns before financing decisions.'] },
+  { id: 'netprofit', g: 'fin', ic: 'zap', x: 950, y: 214, go: 'finance|pl|', n: ['Чистая прибыль', 'Net profit'], d: ['Чистая прибыль за полугодие после амортизации, процентов и налогов. Источник денег, дивидендов, стоимости компании и рейтинга.', 'Net profit for the half-year after depreciation, interest and taxes. The source of cash, dividends, company value and rating.'] },
+  { id: 'cash', g: 'fin', ic: 'wallet', x: 946, y: 496, go: 'finance|cf|', n: ['Деньги', 'Cash'], d: ['Деньги на конец полугодия. Растут от прибыли и кредитов, падают от инвестиций, дивидендов и роста оборотного капитала; минус превращается в овердрафт.', 'Closing cash. Grows from profit and loans; falls with capex, dividends and working-capital growth; a shortfall becomes overdraft.'] },
+  { id: 'workingcap', g: 'fin', ic: 'cycle', x: 830, y: 660, go: 'finance|bal|', n: ['Оборотный капитал', 'Working capital'], d: ['Оборотный капитал: запасы и дебиторская задолженность. Растёт от отсрочек и скидок, связывает деньги, но повышает ликвидность.', 'Working capital: inventory and receivables. It grows with deferred payment and discounts, ties up cash but supports liquidity.'] },
+  { id: 'fincosts', g: 'fin', ic: 'tax', x: 1002, y: 344, go: 'finance|pl|', n: ['Проценты и налоги', 'Interest & taxes'], d: ['Проценты по кредитам и овердрафту плюс налог на прибыль. Зависят от долга, кредитного рейтинга и ключевой ставки.', 'Interest on loans and overdraft plus profit tax. They depend on debt, the credit rating and the key rate.'] },
+  { id: 'credit', g: 'fin', ic: 'gauge', x: 1086, y: 236, go: 'finance|credit|', n: ['Кредитный рейтинг', 'Credit rating'], d: ['Кредитный рейтинг (0–100). Складывается из ликвидности, автономии, рентабельности и деловых факторов; определяет ставку и доступ к кредиту.', 'Credit rating (0–100). Built from liquidity, autonomy, profitability and business factors; it sets the rate and access to credit.'] },
+  { id: 'value', g: 'val', ic: 'gem', x: 1062, y: 92, go: 'finance|ind|', n: ['Стоимость компании', 'Company value'], d: ['Справедливая стоимость компании: DCF по FCFF, метод аналогов и затратный подход. Растёт от прибыли, EBITDA и экономической прибыли.', 'Fair value of the company: FCFF DCF, comparables and asset-based methods. It grows with profit, EBITDA and economic profit.'] },
+  { id: 'econprofit', g: 'val', ic: 'trend', x: 1064, y: 548, go: 'finance|ind|', n: ['Экономическая прибыль', 'Economic profit'], d: ['Экономическая прибыль: разница ROIC и WACC. Показывает, создаёт ли компания стоимость сверх цены капитала.', 'Economic profit: the ROIC − WACC spread. It shows whether the company creates value above its cost of capital.'] },
+  { id: 'rating', g: 'val', ic: 'trophy', x: 944, y: 650, go: 'rating||', n: ['Рейтинг', 'Ranking'], d: ['Итоговый рейтинг среди конкурентов: TSR, экономическая прибыль, денежный поток, риск и стратегическая позиция (или классические 5 категорий).', 'Overall ranking among competitors: TSR, economic profit, cash flow, risk and strategic position (or the classic 5 categories).'] },
+];
+const IM_EDGES = [
+  ['price', 'attract', 0.85, -1, ['Рост цены снижает привлекательность (эластичность)', 'A higher price lowers appeal (elasticity)']],
+  ['price', 'revenue', 0.55, 1, ['Выше цена — больше выручка с единицы', 'Higher price means more revenue per unit']],
+  ['price', 'demand', 0.45, -1, ['Эластичность спроса по цене', 'Price elasticity of demand']],
+  ['promo', 'awareness', 0.9, 1, ['Реклама и бренд растят узнаваемость', 'Advertising and brand build awareness']],
+  ['promo', 'attract', 0.75, 1, ['Давление рекламы (ADBUDG и adstock)', 'Advertising pressure (ADBUDG and adstock)']],
+  ['promo', 'opex', 0.45, 1, ['Рекламный бюджет — коммерческие расходы', 'Ad budget is a selling expense']],
+  ['product', 'attract', 0.85, 1, ['Свойства товара — качество в глазах сегментов', 'Product properties are quality in the eyes of segments']],
+  ['product', 'quality', 0.5, 1, ['Конструкция и надёжность изделия', 'Product design and reliability']],
+  ['product', 'opex', 0.35, 1, ['Затраты на ОКР и свойства', 'R&D and feature spending']],
+  ['channels', 'attract', 0.65, 1, ['Развитые каналы расширяют охват сегментов', 'Developed channels widen segment reach']],
+  ['channels', 'demand', 0.6, 1, ['Доступность товара в каналах сбыта', 'Product availability through sales channels']],
+  ['channels', 'opex', 0.3, 1, ['Содержание каналов и обучение', 'Channel upkeep and training']],
+  ['creditPolicy', 'attract', 0.45, 1, ['Отсрочка и скидки привлекают B2B', 'Deferred payment and discounts attract B2B']],
+  ['creditPolicy', 'workingcap', 0.65, 1, ['Отсрочка платежа растит дебиторку', 'Deferred payment grows receivables']],
+  ['outputPlan', 'production', 0.75, 1, ['Смены и план задают выпуск', 'Shifts and plan set output']],
+  ['outputPlan', 'staffing', 0.4, -1, ['Рост плана повышает потребность в рабочих', 'A higher plan raises the need for workers']],
+  ['people', 'staffing', 0.85, 1, ['Найм и обучение формируют кадры', 'Hiring and training build the workforce']],
+  ['people', 'opex', 0.5, 1, ['ФОТ ИТР и управленцев', 'Payroll of engineers and managers']],
+  ['people', 'cogs', 0.35, 1, ['Зарплата рабочих входит в себестоимость', 'Worker wages are part of cost of goods']],
+  ['materials', 'quality', 0.7, 1, ['Качество сырья определяет брак и поломки', 'Material quality drives defects and breakdowns']],
+  ['materials', 'cogs', 0.55, 1, ['Цена и потери сырья', 'Material price and losses']],
+  ['materials', 'inventory', 0.4, 1, ['Поставки и условия отсрочки', 'Supplies and payment terms']],
+  ['debt', 'cash', 0.5, 1, ['Кредит пополняет деньги', 'Loans replenish cash']],
+  ['debt', 'fincosts', 0.65, 1, ['Проценты по кредитам и овердрафту', 'Interest on loans and overdraft']],
+  ['debt', 'credit', 0.6, -1, ['Долговая нагрузка снижает рейтинг', 'Leverage lowers the credit rating']],
+  ['invest', 'capacity', 0.8, 1, ['Новые линии и площади', 'New lines and floor space']],
+  ['invest', 'unitcost', 0.35, -1, ['Технологии снижают себестоимость', 'Technology lowers unit cost']],
+  ['invest', 'cash', 0.55, -1, ['Капитальные затраты расходуют деньги', 'Capex spends cash']],
+  ['dividends', 'cash', 0.55, -1, ['Выплаты акционерам — отток денег', 'Payouts to shareholders drain cash']],
+  ['attract', 'demand', 0.85, 1, ['Доля рынка по модели MCI', 'Market share under the MCI model']],
+  ['awareness', 'attract', 0.65, 1, ['Узнаваемость усиливает бренд', 'Awareness strengthens the brand factor']],
+  ['demand', 'revenue', 0.95, 1, ['Продажи × цена реализации', 'Units sold × selling price']],
+  ['demand', 'share', 0.8, 1, ['Доля = продажи / ёмкость рынка', 'Share = sales / market capacity']],
+  ['rivals', 'demand', 0.5, -1, ['Конкуренты забирают спрос', 'Competitors take demand']],
+  ['rivals', 'share', 0.5, -1, ['Борьба за долю рынка', 'A fight for market share']],
+  ['macro', 'demand', 0.55, 0, ['Покупательная способность и спрос', 'Purchasing power and demand']],
+  ['macro', 'unitcost', 0.5, 1, ['Инфляция зарплат и сырья', 'Wage and material inflation']],
+  ['macro', 'fincosts', 0.55, 1, ['Ключевая ставка → ставки по кредитам', 'Key rate → borrowing rates']],
+  ['macro', 'value', 0.45, -1, ['Ставка → WACC → дисконт оценки', 'Key rate → WACC → valuation discount']],
+  ['capacity', 'production', 0.85, 1, ['Мощность ограничивает выпуск', 'Capacity caps output']],
+  ['staffing', 'production', 0.8, 1, ['Люди и выработка определяют выпуск', 'Staffing and productivity drive output']],
+  ['staffing', 'quality', 0.55, 1, ['Квалификация снижает брак', 'Skills reduce defects']],
+  ['production', 'inventory', 0.6, 1, ['Выпуск пополняет склад', 'Output replenishes inventory']],
+  ['production', 'unitcost', 0.55, -1, ['Кривая опыта: рост выпуска дешевеет', 'Experience curve: more output lowers cost']],
+  ['inventory', 'demand', 0.5, 1, ['Продажи ограничены запасом готовой продукции', 'Sales are capped by finished-goods stock']],
+  ['unitcost', 'cogs', 0.8, 1, ['Себестоимость × проданные единицы', 'Unit cost × units sold']],
+  ['quality', 'attract', 0.7, 1, ['Качество и сервис повышают привлекательность', 'Quality and service raise appeal']],
+  ['quality', 'opex', 0.45, -1, ['Брак и гарантия увеличивают расходы', 'Defects and warranty raise expenses']],
+  ['revenue', 'ebitda', 0.9, 1, ['Выручка минус переменные затраты', 'Revenue less variable costs']],
+  ['cogs', 'ebitda', 0.85, -1, ['Переменные затраты съедают маржу', 'Variable costs eat the margin']],
+  ['opex', 'ebitda', 0.8, -1, ['Постоянные расходы уменьшают EBITDA', 'Operating costs reduce EBITDA']],
+  ['ebitda', 'netprofit', 0.9, 1, ['Минус амортизация, проценты и налоги', 'Less depreciation, interest and taxes']],
+  ['fincosts', 'netprofit', 0.85, -1, ['Проценты и налог уменьшают прибыль', 'Interest and tax reduce profit']],
+  ['ebitda', 'cash', 0.55, 1, ['Операционный денежный поток', 'Operating cash flow']],
+  ['netprofit', 'cash', 0.75, 1, ['Прибыль остаётся в компании', 'Profit retained in the business']],
+  ['workingcap', 'cash', 0.55, -1, ['Оборотный капитал связывает деньги', 'Working capital ties up cash']],
+  ['cash', 'credit', 0.65, 1, ['Ликвидность повышает кредитный рейтинг', 'Liquidity improves the credit rating']],
+  ['credit', 'fincosts', 0.5, -1, ['Выше рейтинг — ниже ставка', 'Better rating means a lower rate']],
+  ['credit', 'debt', 0.45, 1, ['Рейтинг открывает дешёвый кредит', 'A better rating unlocks cheaper credit']],
+  ['netprofit', 'econprofit', 0.85, 1, ['Прибыль за вычетом платы за капитал', 'Profit less the charge for capital']],
+  ['netprofit', 'dividends', 0.45, 1, ['Прибыль — источник дивидендов', 'Profit funds dividends']],
+  ['revenue', 'rating', 0.45, 1, ['Масштаб бизнеса в рейтинге', 'Business scale in the ranking']],
+  ['share', 'rating', 0.45, 1, ['Позиция на рынке', 'Market position']],
+  ['netprofit', 'rating', 0.8, 1, ['Прибыльность и создание стоимости', 'Profitability and value creation']],
+  ['ebitda', 'value', 0.65, 1, ['Денежный поток для оценки DCF', 'Cash flow for the DCF valuation']],
+  ['netprofit', 'value', 0.85, 1, ['Чистая прибыль и дивидендный потенциал', 'Net profit and dividend capacity']],
+  ['econprofit', 'value', 0.6, 1, ['Экономическая прибыль создаёт стоимость', 'Economic profit creates value']],
+];
+const imU = (v) => fm(v || 0) + ' ' + MU();
+const IM_VALS = {
+  price: (x) => { const p = +((x.d.prod[x.prod] || {}).price) || 0; const s = fmt(p, p % 1 ? 1 : 0); return { f: s + ' ' + t('тыс. ₽ за шт.', 'RUB k per unit'), s: s }; },
+  promo: (x) => { const v = sum(PKEYS.map((p) => sum(Object.values(promoSpend(x.s, x.d.prod[p], p))))); return { f: imU(v) + ' ' + t('за полугодие', 'per half-year'), s: fm(v) }; },
+  outputPlan: (x) => { const pl = (x.d.prod[x.prod] || {}).plan; return pl ? { f: fmt(pl) + ' ' + t('шт. по плану', 'units planned'), s: fmt(pl) } : { f: t('по мощности', 'by capacity'), s: '—' }; },
+  people: (x) => { const st = x.c.staff || {}; const n = Math.round(((st.wrk || {}).n || 0) + ((st.eng || {}).n || 0) + ((st.mgr || {}).n || 0)); return { f: fmt(n) + ' ' + t('чел.', 'people'), s: fmt(n) }; },
+  debt: (x) => { const b = x.bal; const v = (b.ltLoans || 0) + (b.stLoan || 0) + (b.overdraft || 0); return { f: imU(v) + ' ' + t('долга и овердрафта', 'of debt and overdraft'), s: fm(v) }; },
+  invest: (x) => { const cf = x.cf; const v = Math.abs((cf.capex || 0) + (cf.capexReplace || 0) + (cf.capexTech || 0) + (cf.capexBuild || 0)); return { f: imU(v) + ' ' + t('капитальных затрат', 'of capex'), s: fm(v) }; },
+  dividends: (x) => { const v = x.rep.div || 0; return { f: imU(v) + ' ' + t('за полугодие', 'per half-year'), s: fm(v) }; },
+  awareness: (x) => { const pr = x.c.products[x.prod] || {}; const aw = (x.rep.aw && x.rep.aw[x.prod] !== undefined) ? x.rep.aw[x.prod] : pr.aw; if (aw === undefined || aw === null) return null; return { f: pct(aw, 0) + ' ' + t('узнаваемость', 'awareness'), s: pct(aw, 0) }; },
+  demand: (x) => { const u = Math.round((x.rep.sold && x.rep.sold[x.prod]) || 0); return { f: fmt(u) + ' ' + t('ед. продано', 'units sold'), s: fmt(u) }; },
+  share: (x) => { const sh = (x.rep.share && x.rep.share[x.prod]) || 0; return { f: pct(sh, 1) + ' ' + t('рынка продукта', 'of the product market'), s: pct(sh, 1) }; },
+  rivals: (x) => { const n = Math.max(0, x.s.companies.length - 1); return { f: fmt(n) + ' ' + t('конкурентов', 'competitors'), s: fmt(n) }; },
+  macro: (x) => { const m = x.s.macro || {}; return { f: t('инфляция', 'inflation') + ' ' + pct(m.infl || 0, 1) + ' · ' + t('ставка', 'key rate') + ' ' + pct(m.refi || 0, 1) + ' · ' + t('покупательная способность', 'purchasing power') + ' ' + fmt(m.purch || 0, 2), s: pct(m.refi || 0, 1) }; },
+  production: (x) => { const pr = x.rep.prod && x.rep.prod[x.prod]; const g = Math.round((pr && pr.good) || 0); return { f: fmt(g) + ' ' + t('годных ед.', 'good units'), s: fmt(g) }; },
+  unitcost: (x) => { const tot = sum(PKEYS.map((p) => (x.rep.sold && x.rep.sold[p]) || 0)); const uc = tot > 0 ? (x.rep.cogs || 0) * 1000 / tot : 0; return { f: fmt(uc, 1) + ' ' + t('тыс. ₽ за шт.', 'RUB k per unit'), s: fmt(uc, uc < 10 ? 1 : 0) }; },
+  staffing: (x) => { const sr = x.rep.staffRatio || 0, er = x.rep.engRatio || 0; return { f: t('рабочие', 'workers') + ' ' + pct(sr, 0) + ' · ' + t('ИТР', 'engineers') + ' ' + pct(er, 0), s: pct(sr, 0) }; },
+  inventory: (x) => { const v = invValue(x.c) || 0; return { f: imU(v), s: fm(v) }; },
+  revenue: (x) => { const v = x.rep.revenue || 0; return { f: imU(v), s: fm(v) }; },
+  cogs: (x) => { const v = x.rep.cogs || 0; return { f: imU(v), s: fm(v) }; },
+  opex: (x) => { const v = x.rep.opex || 0; return { f: imU(v), s: fm(v) }; },
+  fincosts: (x) => { const v = (x.cost.interest || 0) + (x.rep.tax || 0); return { f: imU(v) + ' ' + t('(проценты и налог)', '(interest and tax)'), s: fm(v) }; },
+  ebitda: (x) => { const v = x.ind.ebitda || 0; return { f: imU(v), s: fm(v) }; },
+  netprofit: (x) => { const v = x.rep.np || 0; return { f: imU(v) + ' ' + t('за полугодие', 'per half-year'), s: fm(v) }; },
+  cash: (x) => { const v = x.rep.cash || 0; const od = x.rep.overdraft || 0; return { f: imU(v) + (od > 0 ? ' · ' + t('овердрафт', 'overdraft') + ' ' + imU(od) : ''), s: fm(v) }; },
+  workingcap: (x) => { const b = x.bal; const v = (b.fg || 0) + (b.mr || 0) + (b.receivables || 0); return { f: imU(v) + ' ' + t('(запасы + дебиторка)', '(inventory + receivables)'), s: fm(v) }; },
+  credit: (x) => { const cs = x.rep.creditScore; if (cs === undefined || cs === null) return null; return { f: letter(cs) + ' · ' + cs + '/100', s: letter(cs) }; },
+  value: (x) => { const fv = x.rep.fv && x.rep.fv.fv; if (fv === undefined || fv === null) return null; return { f: imU(fv), s: fm(fv) }; },
+  econprofit: (x) => { const roic = x.ind.roic, wacc = x.ind.wacc; if (roic === undefined || wacc === undefined) return null; const sp = roic - wacc; return { f: 'ROIC ' + fmt(roic, 1) + '% − WACC ' + fmt(wacc, 1) + '% = ' + (sp >= 0 ? '+' : '') + fmt(sp, 1) + ' ' + t('п.п.', 'p.p.'), s: (sp >= 0 ? '+' : '') + fmt(sp, 1) }; },
+  rating: (x) => { const rt = x.s.rating && x.s.rating.find((z) => z.isPlayer); if (!rt) return { f: t('рейтинг считается после первого периода', 'ranking appears after the first period'), s: '—' }; return { f: t('место', 'rank') + ' ' + rt.place + ' ' + t('из', 'of') + ' ' + x.s.companies.length + ' · ' + t('балл', 'score') + ' ' + fmt(rt.score, 1), s: '#' + rt.place }; },
+};
+const IM_STATE = { pos: {}, view: null, sel: null, filter: 'all', query: '' };
+let IM_RO = null;
+function imPair(p) { return t(p[0], p[1]); }
+function imG(id) { for (let i = 0; i < IM_GROUPS.length; i++) if (IM_GROUPS[i].id === id) return IM_GROUPS[i]; return IM_GROUPS[0]; }
+
+function imapMount() {
+  if (typeof document === 'undefined') return;
+  const root = document.getElementById('imap-root');
+  if (!root) return;
+  if (IM_RO) { try { IM_RO.disconnect(); } catch (e) { /* ignore */ } IM_RO = null; }
+  if (IM_STATE.sel && !IM_NODES.some((n) => n.id === IM_STATE.sel)) IM_STATE.sel = null;
+  if (IM_STATE.filter !== 'all' && !IM_GROUPS.some((g) => g.id === IM_STATE.filter)) IM_STATE.filter = 'all';
+  const c = me(), d = D();
+  const rep = (FC && FC.rep) ? FC.rep : (c.lastRep || {});
+  const x = { c: c, d: d, s: S, rep: rep, prod: PROD, bal: rep.balance || {}, cf: rep.cashFlows || {}, cost: rep.cost || {}, ind: rep.ind || {} };
+  const byId = {};
+  const nodes = IM_NODES.map((n) => {
+    let val = null;
+    try { val = IM_VALS[n.id] ? IM_VALS[n.id](x) : null; } catch (e) { val = null; }
+    const o = { id: n.id, g: n.g, ic: n.ic, go: n.go || '', name: imPair(n.n), desc: imPair(n.d), val: val };
+    const p = IM_STATE.pos[n.id];
+    o.px = p ? p[0] : n.x; o.py = p ? p[1] : n.y;
+    byId[n.id] = o;
+    return o;
+  });
+  const edges = IM_EDGES.map((e, i) => ({ i: i, a: e[0], b: e[1], s: e[2], sg: e[3], note: imPair(e[4]) }));
+  const infl = {}, outC = {}, inC = {};
+  nodes.forEach((n) => { infl[n.id] = 0; outC[n.id] = 0; inC[n.id] = 0; });
+  edges.forEach((e) => { infl[e.a] += e.s; infl[e.b] += e.s; outC[e.a]++; inC[e.b]++; });
+  let maxInfl = 0.01; nodes.forEach((n) => { if (infl[n.id] > maxInfl) maxInfl = infl[n.id]; });
+  let sumInfl = 0; nodes.forEach((n) => { sumInfl += infl[n.id]; }); if (!sumInfl) sumInfl = 1;
+  nodes.forEach((n) => { n.infl = infl[n.id]; n.r = 15 + 33 * Math.pow(n.infl / maxInfl, 0.75); });
+  const ranked = nodes.slice().sort((a, b) => b.infl - a.infl);
+  const topIds = {}; ranked.slice(0, IM_TOP).forEach((n) => { topIds[n.id] = true; });
+  nodes.forEach((n) => { n.hero = !!topIds[n.id]; });
+  const warn = {};
+  if ((rep.staffRatio || 1) < 0.97 || (rep.engRatio || 1) < 0.9) warn.staffing = true;
+  if ((rep.overdraft || 0) > 0 || (rep.cash || 0) < 0) { warn.cash = true; warn.credit = true; }
+  if (x.ind.covWaiver) warn.credit = true;
+
+  const elSide = root.querySelector('#imapSide');
+  const elCanvas = root.querySelector('#imapCanvas');
+  const elVp = root.querySelector('#imapViewport');
+  const elWorld = root.querySelector('#imapWorld');
+  const elEdges = root.querySelector('#imapEdges');
+  const elNodes = root.querySelector('#imapNodes');
+  const elTip = root.querySelector('#imapTip');
+
+  // ---- nodes DOM ----
+  let nodesHtml = '';
+  nodes.forEach((n) => {
+    const cls = 'imap-node gc-' + n.g + (n.hero ? ' hero' : '') + (warn[n.id] ? ' warn' : '');
+    const aria = n.name + ', ' + t('влияние', 'influence') + ' ' + fmt(n.infl, 2) + (n.val && n.val.f ? ', ' + n.val.f : '');
+    nodesHtml += '<button type="button" class="' + cls + '" data-imap-node="' + n.id + '" style="left:' + n.px.toFixed(1) + 'px;top:' + n.py.toFixed(1) + 'px;--r:' + n.r.toFixed(1) + '" aria-label="' + esc(aria) + '">'
+      + (warn[n.id] ? '<span class="imap-warn" aria-hidden="true"></span>' : '')
+      + '<span class="imap-circle" aria-hidden="true">' + icon(n.ic) + '</span>'
+      + (n.val && n.val.s ? '<span class="imap-badge" aria-hidden="true">' + esc(n.val.s) + '</span>' : '')
+      + '<span class="imap-label" aria-hidden="true">' + esc(n.name) + '</span>'
+      + '</button>';
+  });
+  elNodes.innerHTML = nodesHtml;
+  const nodeEls = {};
+  Array.prototype.forEach.call(elNodes.querySelectorAll('.imap-node'), (el) => { nodeEls[el.getAttribute('data-imap-node')] = el; });
+
+  // ---- edges ----
+  let edgeEls = [];
+  function edgeParts(e) {
+    const A = byId[e.a], B = byId[e.b];
+    const dx = B.px - A.px, dy = B.py - A.py;
+    const dist = Math.hypot(dx, dy) || 1;
+    let off = (0.10 + 0.08 * ((e.i * 7) % 5) / 4) * dist;
+    off = Math.min(off, 96) * ((e.i % 2) ? 1 : -1);
+    const nx = -dy / dist, ny = dx / dist;
+    const cx = (A.px + B.px) / 2 + nx * off, cy = (A.py + B.py) / 2 + ny * off;
+    const r1 = A.r + 5, r2 = B.r + 10;
+    const N = Math.max(26, Math.min(64, Math.round(dist / 12)));
+    const raw = [];
+    for (let k = 0; k <= N; k++) {
+      const tt = k / N, u = 1 - tt;
+      raw.push({ x: u * u * A.px + 2 * u * tt * cx + tt * tt * B.px, y: u * u * A.py + 2 * u * tt * cy + tt * tt * B.py });
+    }
+    let i0 = 0; while (i0 < N && Math.hypot(raw[i0].x - A.px, raw[i0].y - A.py) < r1) i0++;
+    let i1 = N; while (i1 > i0 && Math.hypot(raw[i1].x - B.px, raw[i1].y - B.py) < r2) i1--;
+    if (i1 - i0 < 2) return '';
+    const pts = raw.slice(i0, i1 + 1);
+    let dstr = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+    for (let k = 1; k < pts.length; k++) dstr += 'L' + pts[k].x.toFixed(1) + ' ' + pts[k].y.toFixed(1);
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
+    const total = cum[cum.length - 1];
+    const w = 1.3 + 7.2 * Math.pow(e.s, 1.3);
+    function at(len) {
+      let k = 1; while (k < cum.length - 1 && cum[k] < len) k++;
+      const seg = cum[k] - cum[k - 1] || 1, tt = Math.max(0, Math.min(1, (len - cum[k - 1]) / seg));
+      const p = pts[k - 1], q = pts[k];
+      return { x: p.x + (q.x - p.x) * tt, y: p.y + (q.y - p.y) * tt, ang: Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI };
+    }
+    let inner = '<path class="imap-line" d="' + dstr + '" stroke-width="' + w.toFixed(1) + '"/>';
+    if (e.sg !== 0 && total > 46) {
+      let spacing = Math.max(34, 46 + w * 2.4);
+      if (total / spacing > 7) spacing = total / 7;
+      const sc = (0.74 + w * 0.065).toFixed(2);
+      for (let pos = 24 + w * 1.2; pos < total - 24; pos += spacing) {
+        const p = at(pos);
+        inner += '<path class="imap-chev" d="M-4.8 -4.4L4.2 0L-4.8 4.4" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ') rotate(' + p.ang.toFixed(1) + ') scale(' + sc + ')"/>';
+      }
+    }
+    const pe = at(total);
+    const al = 9 + w * 0.85, aw = 4 + w * 0.55;
+    inner += '<path class="imap-arrow" d="M0 0L' + (-al).toFixed(1) + ' ' + (-aw).toFixed(1) + 'L' + (-al).toFixed(1) + ' ' + aw.toFixed(1) + 'Z" transform="translate(' + pe.x.toFixed(1) + ' ' + pe.y.toFixed(1) + ') rotate(' + pe.ang.toFixed(1) + ')"/>';
+    const cls = e.sg > 0 ? 'pos' : e.sg < 0 ? 'neg' : 'neu';
+    return '<g class="imap-edge ' + cls + '" data-a="' + e.a + '" data-b="' + e.b + '" data-i="' + e.i + '">' + inner + '</g>';
+  }
+  function applyFocus() {
+    const sel = IM_STATE.sel, filter = IM_STATE.filter;
+    const nb = {};
+    if (sel) edges.forEach((e) => { if (e.a === sel) nb[e.b] = 1; else if (e.b === sel) nb[e.a] = 1; });
+    nodes.forEach((n) => {
+      const el = nodeEls[n.id]; if (!el) return;
+      el.classList.toggle('sel', sel === n.id);
+      el.classList.toggle('nb', !!sel && !!nb[n.id]);
+      const dim = sel ? !(n.id === sel || nb[n.id]) : (filter !== 'all' && n.g !== filter);
+      el.classList.toggle('dim', dim);
+    });
+    edgeEls.forEach((el) => {
+      const a = el.getAttribute('data-a'), b = el.getAttribute('data-b');
+      let on = false, dim = false;
+      if (sel) { on = (a === sel || b === sel); dim = !on; }
+      else if (filter !== 'all') { on = byId[a].g === filter && byId[b].g === filter; dim = !on; }
+      el.classList.toggle('on', on);
+      el.classList.toggle('dim', dim);
+    });
+  }
+  function renderEdges() {
+    const sorted = edges.slice().sort((p, q) => p.s - q.s);
+    let html = '';
+    sorted.forEach((e) => { html += edgeParts(e); });
+    elEdges.innerHTML = html;
+    edgeEls = Array.prototype.slice.call(elEdges.querySelectorAll('.imap-edge'));
+    applyFocus();
+  }
+
+  // ---- side panel ----
+  const groupStats = IM_GROUPS.map((g) => {
+    const ns = nodes.filter((n) => n.g === g.id);
+    let s2 = 0; ns.forEach((n) => { s2 += n.infl; });
+    return { g: g, count: ns.length, share: s2 / sumInfl };
+  });
+  let maxShare = 0.01; groupStats.forEach((gs) => { if (gs.share > maxShare) maxShare = gs.share; });
+  function linkRow(e, other) {
+    const sg = e.sg > 0 ? 'pos' : e.sg < 0 ? 'neg' : 'neu';
+    const glyph = e.sg > 0 ? '+' : e.sg < 0 ? '−' : '±';
+    const p = Math.round(e.s * 100);
+    return '<button type="button" class="imap-link ' + sg + '" data-imap-node="' + other.id + '">'
+      + '<span class="imap-link-sign" aria-hidden="true">' + glyph + '</span>'
+      + '<span class="imap-link-main"><b>' + esc(other.name) + '</b><small>' + esc(e.note) + '</small>'
+      + '<span class="imap-link-bar"><i style="width:' + p + '%"></i></span></span>'
+      + '<span class="imap-link-str">' + p + '%</span>'
+      + '</button>';
+  }
+  function runSearch(q) {
+    IM_STATE.query = q;
+    const resBox = elSide.querySelector('#imapResults');
+    const groupsBox = elSide.querySelector('#imapGroups');
+    const defBox = elSide.querySelector('#imapDefault');
+    if (!resBox || !groupsBox || !defBox) return;
+    const query = (q || '').trim().toLowerCase();
+    if (!query) { resBox.hidden = true; resBox.innerHTML = ''; groupsBox.hidden = false; defBox.hidden = false; return; }
+    groupsBox.hidden = true; defBox.hidden = true; resBox.hidden = false;
+    const found = nodes.filter((n) => (n.name + ' ' + n.desc + ' ' + imPair(imG(n.g).n)).toLowerCase().indexOf(query) >= 0).sort((a, b) => b.infl - a.infl);
+    if (!found.length) { resBox.innerHTML = '<div class="imap-nores">' + esc(t('Ничего не найдено', 'Nothing found')) + '</div>'; return; }
+    resBox.innerHTML = found.slice(0, 14).map((n) => '<button type="button" class="imap-res gc-' + n.g + '" data-imap-node="' + n.id + '"><i></i><b>' + esc(n.name) + '</b><small>' + esc(imPair(imG(n.g).n)) + '</small></button>').join('');
+  }
+  function renderSide() {
+    const sel = IM_STATE.sel;
+    if (sel && byId[sel]) {
+      const n = byId[sel];
+      const out = edges.filter((e) => e.a === sel).sort((p, q) => q.s - p.s);
+      const inc = edges.filter((e) => e.b === sel).sort((p, q) => q.s - p.s);
+      const g = imG(n.g);
+      const inflPct = Math.round(n.infl / maxInfl * 100);
+      const liveLbl = (FC && FC.rep) ? t('Прогноз на полугодие', 'Forecast for the half-year') : t('Последний период', 'Last period');
+      let html = '<div class="imap-side-top gc-' + n.g + '">'
+        + '<button type="button" class="imap-back" data-imap-back="1">← ' + esc(t('Все факторы', 'All factors')) + '</button>'
+        + '<div class="imap-det-head"><span class="imap-det-ico">' + icon(n.ic) + '</span><div class="imap-det-titles"><div class="imap-det-name">' + esc(n.name) + '</div><div class="imap-det-grp"><i></i>' + esc(imPair(g.n)) + '</div></div></div>'
+        + '<div class="imap-det-val"><span>' + esc(liveLbl) + '</span><b>' + esc(n.val && n.val.f ? n.val.f : '—') + '</b></div>'
+        + '<div class="imap-det-infl"><span>' + esc(t('Влияние', 'Influence')) + '</span><b>' + fmt(n.infl, 2) + ' / ' + fmt(maxInfl, 2) + '</b><span class="imap-bar"><i style="width:' + inflPct + '%"></i></span></div>'
+        + '<p class="imap-det-desc">' + esc(n.desc) + '</p>'
+        + (n.go ? '<button type="button" class="btn sm imap-det-go" data-act="goto" data-arg="' + n.go + '">' + icon('arrow') + ' ' + esc(t('Открыть раздел в игре', 'Open this section in the game')) + '</button>' : '')
+        + '</div><div class="imap-side-scroll">'
+        + '<div class="imap-det-sec"><h4><span>' + esc(t('Влияет на', 'Affects')) + '</span><em>' + out.length + '</em></h4>'
+        + (out.length ? out.map((e) => linkRow(e, byId[e.b])).join('') : '<div class="imap-empty">' + esc(t('Нет исходящих связей', 'No outgoing links')) + '</div>') + '</div>'
+        + '<div class="imap-det-sec"><h4><span>' + esc(t('Зависит от', 'Depends on')) + '</span><em>' + inc.length + '</em></h4>'
+        + (inc.length ? inc.map((e) => linkRow(e, byId[e.a])).join('') : '<div class="imap-empty">' + esc(t('Нет входящих связей', 'No incoming links')) + '</div>') + '</div>'
+        + '</div>';
+      elSide.innerHTML = html;
+      elSide.setAttribute('aria-label', n.name);
+      return;
+    }
+    let html = '<div class="imap-side-top">'
+      + '<div class="imap-kicker">' + icon('network') + '<span>' + esc(t('Влияние', 'Influence')) + '</span><em>' + nodes.length + ' · ' + edges.length + '</em></div>'
+      + '<div class="imap-side-sub">' + esc(t(nodes.length + ' факторов · ' + edges.length + ' связей', nodes.length + ' factors · ' + edges.length + ' links')) + '</div>'
+      + '</div>'
+      + '<div class="imap-search">' + icon('search') + '<input id="imapSearch" type="search" autocomplete="off" placeholder="' + esc(t('Найти фактор…', 'Find a factor…')) + '" aria-label="' + esc(t('Поиск по факторам', 'Search factors')) + '"></div>'
+      + '<div class="imap-side-scroll"><div id="imapGroups">';
+    const allOn = IM_STATE.filter === 'all';
+    html += '<button type="button" class="imap-grp' + (allOn ? ' on' : '') + '" data-imap-grp="all" aria-pressed="' + (allOn ? 'true' : 'false') + '"><span class="imap-grp-top"><b>' + esc(t('Все факторы', 'All factors')) + '</b><em>' + nodes.length + '</em></span><span class="imap-bar"><i style="width:100%;background:var(--accent)"></i></span><small>' + esc(t('вся карта целиком', 'the whole map')) + '</small></button>';
+    groupStats.forEach((gs) => {
+      const on = IM_STATE.filter === gs.g.id;
+      const w = Math.max(4, Math.round(gs.share / maxShare * 100));
+      html += '<button type="button" class="imap-grp gc-' + gs.g.id + (on ? ' on' : '') + '" data-imap-grp="' + gs.g.id + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="imap-grp-top"><i></i><b>' + esc(imPair(gs.g.n)) + '</b><em>' + gs.count + '</em></span><span class="imap-bar"><i style="width:' + w + '%"></i></span><small>' + esc(t('доля влияния', 'share of influence')) + ' · ' + Math.round(gs.share * 100) + '%</small></button>';
+    });
+    html += '</div><div id="imapResults" class="imap-results" hidden></div><div id="imapDefault">'
+      + '<div class="imap-mini-h">' + esc(t('Топ по влиянию', 'Top by influence')) + '</div>';
+    ranked.slice(0, 6).forEach((n) => {
+      html += '<button type="button" class="imap-topitem gc-' + n.g + '" data-imap-node="' + n.id + '"><i></i><b>' + esc(n.name) + '</b><span class="imap-bar"><i style="width:' + Math.round(n.infl / maxInfl * 100) + '%"></i></span><em>' + fmt(n.infl, 2) + '</em></button>';
+    });
+    html += '<details class="imap-guide"><summary>' + esc(t('Как читать карту', 'How to read the map')) + '</summary><ul>'
+      + '<li>' + esc(t('Размер круга — влияние фактора: сумма сил всех его связей.', 'Circle size is the influence of a factor: the sum of all its link strengths.')) + '</li>'
+      + '<li>' + esc(t('Толщина линии — сила влияния, шевроны показывают направление.', 'Line thickness is link strength; chevrons show the direction.')) + '</li>'
+      + '<li>' + esc(t('Зелёная — прямая связь, красная — обратная, серая пунктирная — зависит от условий.', 'Green is a same-direction link, red is opposite, dashed grey depends on conditions.')) + '</li>'
+      + '<li>' + esc(t('Число на бейдже — текущее значение или прогноз фактора.', 'The badge number is the factor’s current value or forecast.')) + '</li>'
+      + '</ul></details></div></div>';
+    elSide.innerHTML = html;
+    elSide.setAttribute('aria-label', t('Панель карты влияний', 'Influence map panel'));
+    if (IM_STATE.query) runSearch(IM_STATE.query);
+  }
+  function selectNode(id, fromCanvas) {
+    if (id && !byId[id]) id = null;
+    if (fromCanvas && id && IM_STATE.sel === id) id = null;
+    IM_STATE.sel = id || null;
+    IM_STATE.query = '';
+    renderSide();
+    applyFocus();
+  }
+  // ---- tooltip ----
+  function hideTip() { elTip.classList.remove('on'); }
+  function showTip(n, ev) {
+    const g = imG(n.g);
+    const rect = elCanvas.getBoundingClientRect();
+    let h = '<b>' + esc(n.name) + '</b><span class="t-g gc-' + n.g + '"><i></i>' + esc(imPair(g.n)) + '</span>';
+    if (n.val && n.val.f) h += '<span class="t-v">' + esc(n.val.f) + '</span>';
+    h += '<span class="t-h">' + esc(t('Влияние', 'Influence')) + ' ' + fmt(n.infl, 2) + ' · ' + esc(t('связей', 'links')) + ' ' + (outC[n.id] + inC[n.id]) + ' · ' + esc(t('клик — подробнее', 'click for details')) + '</span>';
+    elTip.innerHTML = h;
+    elTip.classList.add('on');
+    const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+    const tw = elTip.offsetWidth || 220, th = elTip.offsetHeight || 80;
+    let lx = px + 16, ly = py + 16;
+    if (lx + tw > rect.width - 8) lx = Math.max(8, px - tw - 14);
+    if (ly + th > rect.height - 8) ly = Math.max(8, py - th - 14);
+    elTip.style.left = lx + 'px'; elTip.style.top = ly + 'px';
+  }
+
+  // ---- events: side ----
+  elSide.addEventListener('click', (ev) => {
+    const back = ev.target.closest('[data-imap-back]');
+    if (back) { IM_STATE.sel = null; IM_STATE.query = ''; renderSide(); applyFocus(); return; }
+    const grp = ev.target.closest('[data-imap-grp]');
+    if (grp) { const gid = grp.getAttribute('data-imap-grp'); IM_STATE.filter = (gid === 'all' || IM_STATE.filter === gid) ? 'all' : gid; IM_STATE.query = ''; renderSide(); applyFocus(); return; }
+    const item = ev.target.closest('.imap-topitem, .imap-res, .imap-link');
+    if (item) { const id = item.getAttribute('data-imap-node'); if (id) selectNode(id, false); }
+  });
+  elSide.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'imapSearch') runSearch(ev.target.value); });
+
+  // ---- events: node drag + click ----
+  let dragInfo = null, suppressClickUntil = 0;
+  elNodes.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const btn = ev.target.closest('.imap-node'); if (!btn) return;
+    const id = btn.getAttribute('data-imap-node'); const n = byId[id]; if (!n) return;
+    dragInfo = { id: id, el: btn, sx: ev.clientX, sy: ev.clientY, ox: n.px, oy: n.py, moved: false, pid: ev.pointerId, raf: 0 };
+    try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+  });
+  elNodes.addEventListener('pointermove', (ev) => {
+    if (!dragInfo || ev.pointerId !== dragInfo.pid) return;
+    const dx = ev.clientX - dragInfo.sx, dy = ev.clientY - dragInfo.sy;
+    if (!dragInfo.moved && Math.hypot(dx, dy) < 5) return;
+    if (!dragInfo.moved) { dragInfo.moved = true; dragInfo.el.classList.add('dragging'); hideTip(); }
+    const k = IM_STATE.view ? IM_STATE.view.k : 1;
+    const n = byId[dragInfo.id];
+    n.px = Math.max(34, Math.min(IM_W - 34, dragInfo.ox + dx / k));
+    n.py = Math.max(34, Math.min(IM_H - 34, dragInfo.oy + dy / k));
+    dragInfo.el.style.left = n.px.toFixed(1) + 'px';
+    dragInfo.el.style.top = n.py.toFixed(1) + 'px';
+    if (!dragInfo.raf) dragInfo.raf = requestAnimationFrame(() => { if (!dragInfo) return; dragInfo.raf = 0; renderEdges(); });
+  });
+  function endNodeDrag(ev) {
+    if (!dragInfo || (ev && ev.pointerId !== dragInfo.pid)) return;
+    const di = dragInfo;
+    if (di.moved) {
+      suppressClickUntil = Date.now() + 400;
+      IM_STATE.pos[di.id] = [byId[di.id].px, byId[di.id].py];
+      di.el.classList.remove('dragging');
+      if (di.raf) { cancelAnimationFrame(di.raf); di.raf = 0; }
+      dragInfo = null;
+      renderEdges();
+    } else { dragInfo = null; }
+  }
+  elNodes.addEventListener('pointerup', endNodeDrag);
+  elNodes.addEventListener('pointercancel', endNodeDrag);
+  elNodes.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.imap-node'); if (!btn) return;
+    if (Date.now() < suppressClickUntil) return;
+    selectNode(btn.getAttribute('data-imap-node'), true);
+  });
+  elNodes.addEventListener('pointerover', (ev) => {
+    if (dragInfo && dragInfo.moved) return;
+    const btn = ev.target.closest('.imap-node'); if (!btn) return;
+    const n = byId[btn.getAttribute('data-imap-node')]; if (n) showTip(n, ev);
+  });
+  elNodes.addEventListener('pointermove', (ev) => {
+    if (dragInfo && dragInfo.moved) { hideTip(); return; }
+    if (!dragInfo) { const btn = ev.target.closest('.imap-node'); if (btn) { const n = byId[btn.getAttribute('data-imap-node')]; if (n) showTip(n, ev); } }
+  });
+  elNodes.addEventListener('pointerout', (ev) => {
+    const btn = ev.target.closest('.imap-node'); if (!btn) return;
+    const to = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('.imap-node') : null;
+    if (to !== btn) hideTip();
+  });
+  elNodes.addEventListener('focusin', (ev) => {
+    const btn = ev.target.closest('.imap-node'); if (!btn) return;
+    const n = byId[btn.getAttribute('data-imap-node')]; if (!n) return;
+    const r = btn.querySelector('.imap-circle').getBoundingClientRect();
+    showTip(n, { clientX: r.right, clientY: r.top + r.height / 2 });
+  });
+  elNodes.addEventListener('focusout', hideTip);
+
+  // ---- pan / zoom ----
+  function applyView() {
+    const v = IM_STATE.view; if (!v) return;
+    elWorld.style.transform = 'translate(' + v.tx.toFixed(1) + 'px,' + v.ty.toFixed(1) + 'px) scale(' + v.k.toFixed(4) + ')';
+  }
+  function fitView() {
+    const cw = elVp.clientWidth || 900, ch = elVp.clientHeight || 600;
+    const k = Math.max(0.5, Math.min(cw / IM_W, ch / IM_H) * 0.985);
+    IM_STATE.view = { k: k, tx: (cw - IM_W * k) / 2, ty: (ch - IM_H * k) / 2, user: false };
+    applyView();
+  }
+  function setUserView(k, tx, ty) { IM_STATE.view = { k: k, tx: tx, ty: ty, user: true }; applyView(); }
+  function zoomAt(px, py, factor) {
+    const v = IM_STATE.view || { k: 1, tx: 0, ty: 0 };
+    const cw = elVp.clientWidth, ch = elVp.clientHeight;
+    const kFit = Math.min(cw / IM_W, ch / IM_H) * 0.985;
+    const kmin = Math.max(0.35, kFit * 0.72), kmax = 2.6;
+    const k2 = Math.max(kmin, Math.min(kmax, v.k * factor));
+    if (Math.abs(k2 - v.k) < 0.0001) return;
+    const wx = (px - v.tx) / v.k, wy = (py - v.ty) / v.k;
+    setUserView(k2, px - wx * k2, py - wy * k2);
+  }
+  elVp.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    const r = elVp.getBoundingClientRect();
+    const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+    zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-dy * 0.0014));
+  }, { passive: false });
+  let panInfo = null;
+  elVp.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (ev.target.closest('.imap-node')) return;
+    const v = IM_STATE.view; if (!v) return;
+    panInfo = { sx: ev.clientX, sy: ev.clientY, tx: v.tx, ty: v.ty, moved: false, pid: ev.pointerId };
+    try { elVp.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    elVp.classList.add('panning');
+    hideTip();
+  });
+  elVp.addEventListener('pointermove', (ev) => {
+    if (!panInfo || ev.pointerId !== panInfo.pid) return;
+    const dx = ev.clientX - panInfo.sx, dy = ev.clientY - panInfo.sy;
+    if (!panInfo.moved && Math.hypot(dx, dy) < 4) return;
+    panInfo.moved = true;
+    const v = IM_STATE.view;
+    setUserView(v.k, panInfo.tx + dx, panInfo.ty + dy);
+  });
+  function endPan(ev) {
+    if (!panInfo || (ev && ev.pointerId !== panInfo.pid)) return;
+    const pi = panInfo; panInfo = null;
+    elVp.classList.remove('panning');
+    if (!pi.moved && IM_STATE.sel) { IM_STATE.sel = null; renderSide(); applyFocus(); }
+  }
+  elVp.addEventListener('pointerup', endPan);
+  elVp.addEventListener('pointercancel', endPan);
+  elCanvas.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-imap-zoom]'); if (!b) return;
+    const act2 = b.getAttribute('data-imap-zoom');
+    const cw = elVp.clientWidth, ch = elVp.clientHeight;
+    if (act2 === 'in') zoomAt(cw / 2, ch / 2, 1.28);
+    else if (act2 === 'out') zoomAt(cw / 2, ch / 2, 1 / 1.28);
+    else { IM_STATE.view = null; fitView(); }
+  });
+  root.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && IM_STATE.sel) { IM_STATE.sel = null; renderSide(); applyFocus(); }
+  });
+
+  // ---- initial paint ----
+  renderEdges();
+  renderSide();
+  if (IM_STATE.view && IM_STATE.view.user) applyView(); else fitView();
+  if (typeof ResizeObserver !== 'undefined') {
+    IM_RO = new ResizeObserver(function () { if (!IM_STATE.view || !IM_STATE.view.user) fitView(); });
+    IM_RO.observe(elVp);
+  }
+}
+
+views.map = () => {
+  const c = me();
+  const rep = (FC && FC.rep) ? FC.rep : (c.lastRep || {});
+  const ind = rep.ind || {};
+  const head = pageHead('map');
+  const stat = (label, val, neg) => '<div class="imap-stat"><span>' + esc(label) + '</span><b' + (neg ? ' class="neg"' : '') + '>' + esc(val) + '</b></div>';
+  const npVal = rep.np || 0, ebVal = ind.ebitda || 0, cashVal = rep.cash || 0;
+  const stats = '<div class="imap-stats">'
+    + stat(t('Выручка', 'Revenue') + ', ' + MU(), fm(rep.revenue || 0))
+    + stat('EBITDA, ' + MU(), fm(ebVal), ebVal < 0)
+    + stat(t('Чистая прибыль', 'Net profit') + ', ' + MU(), fm(npVal), npVal < 0)
+    + stat(t('Деньги на конец', 'Closing cash') + ', ' + MU(), fm(cashVal), cashVal < 0)
+    + '</div>';
+  const unlocked = PKEYS.filter((p) => c.products[p] && c.products[p].unlocked);
+  const prods = unlocked.length > 1
+    ? '<div class="imap-prods" role="group" aria-label="' + esc(t('Продукт', 'Product')) + '">' + unlocked.map((p) => '<button type="button" class="imap-prod' + (p === PROD ? ' on' : '') + '" data-act="prod" data-arg="' + p + '" aria-pressed="' + (p === PROD ? 'true' : 'false') + '">' + esc(t(PRODUCTS[p].name)) + '</button>').join('') + '</div>'
+    : '';
+  const legend = '<div class="imap-legend" aria-hidden="true"><span><i class="im-lg"></i>' + esc(t('прямая связь', 'same direction')) + '</span><span><i class="im-lg neg"></i>' + esc(t('обратная связь', 'opposite direction')) + '</span><span><i class="im-lg neu"></i>' + esc(t('зависит от условий', 'depends on conditions')) + '</span></div>';
+  const prodNote = unlocked.length === 1 ? ' · ' + esc(t('продукт', 'product')) + ': ' + esc(t(PRODUCTS[unlocked[0]].name)) : '';
+  const mapHtml = '<div class="imap" id="imap-root">'
+    + '<div class="imap-top">' + stats + '<div class="imap-top-right">' + prods + legend + '</div></div>'
+    + '<div class="imap-body">'
+    + '<aside class="imap-side" id="imapSide" aria-label="' + esc(t('Панель карты влияний', 'Influence map panel')) + '"></aside>'
+    + '<div class="imap-canvas" id="imapCanvas">'
+    + '<div class="imap-viewport" id="imapViewport"><div class="imap-world" id="imapWorld"><svg class="imap-edges" id="imapEdges" viewBox="0 0 ' + IM_W + ' ' + IM_H + '" preserveAspectRatio="none" aria-hidden="true"></svg><div class="imap-nodes" id="imapNodes"></div></div></div>'
+    + '<div class="imap-zoom" role="group" aria-label="' + esc(t('Масштаб', 'Zoom')) + '">'
+    + '<button type="button" class="imap-zbtn" data-imap-zoom="in" aria-label="' + esc(t('Приблизить', 'Zoom in')) + '">' + icon('plus') + '</button>'
+    + '<button type="button" class="imap-zbtn" data-imap-zoom="out" aria-label="' + esc(t('Отдалить', 'Zoom out')) + '">' + icon('minus') + '</button>'
+    + '<button type="button" class="imap-zbtn" data-imap-zoom="fit" aria-label="' + esc(t('Показать всю карту', 'Fit the whole map')) + '">' + icon('fit') + '</button>'
+    + '</div>'
+    + '<div class="imap-tip" id="imapTip" role="tooltip"></div>'
+    + '</div></div>'
+    + '<div class="imap-foot"><span class="imap-hint">' + icon('info') + esc(t('Кликните по кругу — детали и связи. Колесо мыши — масштаб, перетаскивание фона — сдвиг, кругов — перемещение. Значения — прогноз на текущее полугодие', 'Click a circle for details and links. Mouse wheel zooms, drag the background to pan, drag circles to rearrange. Values are the forecast for the current half-year') + prodNote + '.') + '</span></div>'
+    + '</div>';
+
+  const chains = card(t('Основные цепочки модели', 'Core chains of the model'),
+    '<div class="im-chains">' + chainList().map((ch) => '<div class="im-chain"><b>' + ch[0] + '</b><p>' + ch[1] + '</p></div>').join('') + '</div>',
+    { sub: t('Каждая цепочка читается слева направо: от решений и внешних условий к результату.', 'Each chain reads left to right: from decisions and external conditions to the result.') });
+  const models = card(t('Научные модели в основе симулятора', 'Scientific models behind the simulator'),
+    tbl([[t('Блок', 'Block'), 'l'], [t('Модель', 'Model'), 'l'], [t('Как работает в симуляторе', 'How it works in the simulator'), 'l']],
+      modelRows().map((r) => '<tr>' + td('<b>' + esc(r[0]) + '</b>', 'wrap') + td(esc(r[1]), 'wrap') + td(esc(r[2]), 'wrap') + '</tr>').join(''),
+      { dense: true, cls: 'im-tbl-models' }),
+    { sub: t('Модели задают поведение покупателей, банков и инвесторов; решения игрока их не меняют.', 'The models shape how buyers, banks and investors behave; the player’s decisions do not change them.'), adv: true });
+  const inflRows = influenceRows();
+  const inflBody = INFL_GROUPS.map((g) => {
+    const rs = inflRows.filter((r) => r[0] === g[0]);
+    if (!rs.length) return '';
+    return secRow(t(g[1], g[2]), 3) + rs.map((r) => '<tr>' + td('<b>' + esc(r[1]) + '</b>', 'wrap') + td(esc(r[2]), 'wrap') + td(esc(r[3] || '—'), 'wrap') + '</tr>').join('');
+  }).join('');
+  const influence = card(t('Решения и их последствия', 'Decisions and their effects'),
+    inflBody ? tbl([[t('Решение', 'Decision'), 'l'], [t('На что влияет', 'What it affects'), 'l'], [t('Ограничения', 'Constraints'), 'l']], inflBody, { dense: true, cls: 'im-tbl-infl' }) : empty(t('Список решений пуст', 'The list of decisions is empty')),
+    { sub: t('Все решения периода и то, на что каждое из них влияет. Прочерк в ограничениях — особых условий нет.', 'All decisions of the period and what each one affects. A dash in the constraints column means there are no special conditions.') });
+  const mgKeys = Object.keys(MEASURE_GROUPS).filter((g) => Object.keys(MEASURES).some((id) => MEASURES[id].g === g));
+  const mgChips = mgKeys.length ? '<div class="im-chips">' + mgKeys.map((g) => '<a class="im-chip" href="#im-mg-' + g + '">' + esc(t(MEASURE_GROUPS[g])) + '</a>').join('') + '</div>' : '';
+  const mgBody = mgKeys.map((g) => {
+    const items = Object.keys(MEASURES).filter((id) => MEASURES[id].g === g);
+    const rows = items.map((id) => {
+      const Me = MEASURES[id];
+      const why = Me.req ? reqCheck(c, D(), Me.req) : null;
+      const cond = Me.req ? '<span class="' + (why ? 'im-lock' : 'im-ok') + '">' + icon(why ? 'lock' : 'check') + ' ' + esc(reqText(Me.req)) + '</span>' : '—';
+      return '<tr>' + td('<b>' + esc(t(Me.n)) + '</b>', 'wrap') + td(esc(t(Me.inf || '')), 'wrap') + td(esc(measureCost(Me)), 'wrap') + td(cond, 'wrap') + '</tr>';
+    }).join('');
+    return '<div class="im-mgrp" id="im-mg-' + g + '"><h4 class="im-mgrp-h">' + esc(t(MEASURE_GROUPS[g])) + '<span class="muted small">· ' + fmt(items.length) + '</span></h4>' + tbl([[t('Мера', 'Measure'), 'l'], [t('Что даёт', 'What it does'), 'l'], [t('Стоимость', 'Cost'), 'l'], [t('Условие', 'Requirement'), 'l']], rows, { dense: true, plain: true, cls: 'im-tbl-m' }) + '</div>';
+  }).join('');
+  const legend2 = '<div class="im-legend"><span class="im-ok">' + icon('check') + ' ' + t('условие выполнено', 'requirement met') + '</span><span class="im-lock">' + icon('lock') + ' ' + t('сейчас недоступно', 'currently unavailable') + '</span><span class="muted small">' + t('Статус условий показан по вашему положению на начало периода.', 'Requirement status reflects your position at the start of the period.') + '</span></div>';
+  const measures = card(t('Каталог мер: влияние, стоимость, условия', 'Measure catalogue: effects, costs and requirements'),
+    legend2 + mgChips + '<div class="mt">' + (mgBody || empty(t('Каталог мер пуст', 'The measure catalogue is empty'))) + '</div>',
+    { sub: t('Постоянные меры оплачиваются один раз (и далее — содержание, если указано) и действуют, пока не отменены. Меры «на период» действуют только в полугодия, когда выбраны.', 'One-off measures are paid for once (plus upkeep where shown) and stay in force until cancelled. Recurring measures apply only in the half-years when they are selected.'), adv: true });
+  const more = card(t('Другие справочные разделы', 'Other reference sections'), '<div class="row"><button class="btn" data-act="goto" data-arg="help||">' + icon('book') + ' ' + t('Правила игры', 'Game rules') + '</button><button class="btn" data-act="goto" data-arg="glossary||">' + icon('help') + ' ' + t('Глоссарий', 'Glossary') + '</button></div>',
+    { sub: t('Подробные правила и определения терминов.', 'Detailed rules and term definitions.') });
+  const refHead = '<div class="imap-refhead"><div class="imap-refk">' + esc(t('Справочник', 'Reference')) + '</div><h2 class="imap-refh">' + esc(t('Цепочки, модели и решения', 'Chains, models and decisions')) + '</h2><p class="imap-refp">' + esc(t('Подробные таблицы: как связаны блоки модели, какие научные модели стоят за расчётами, что меняет каждое решение и какие меры доступны.', 'Detailed tables: how the model blocks connect, which scientific models drive the calculations, what each decision changes and which measures are available.')) + '</p></div>';
+  return head + mapHtml + refHead
+    + '<a class="im-anchor" id="im-chains"></a>' + chains
+    + '<a class="im-anchor" id="im-models"></a>' + models
+    + '<a class="im-anchor" id="im-infl"></a>' + influence
+    + '<a class="im-anchor" id="im-measures"></a>' + measures
+    + '<div class="mt">' + more + '</div>';
+};
+if (typeof window !== 'undefined') window.__imapMount = imapMount;
+
 })();
 
 /* ===== v7 — Правила ===== */

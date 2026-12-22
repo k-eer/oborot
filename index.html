@@ -404,6 +404,7 @@ html[data-theme="light"] .cta{background:
   <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M7.5 7h.01M11 7h.01M7.5 17h.01M11 17h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-book-sm" viewBox="0 0 24 24"><path d="M5 4.5A2 2 0 0 1 7 2.5h12v15H7a2 2 0 0 0-2 2z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12M12 12l-5.5 5M12 12l5.5 5"/></symbol>
 </svg>
 
 <header class="site-header" id="siteHeader">
@@ -561,7 +562,7 @@ html[data-theme="light"] .cta{background:
           <p data-i18n="feat.f5.d">Смартфон, ноутбук или сервер. Выбор пересчитывает линию, запасы, персонал, рекламный бюджет и всю траекторию партии.</p>
         </article>
 
-        <article class="card span2 reveal">
+        <article class="card reveal">
           <div class="card-icon"><svg class="ic"><use href="#i-flask"/></svg></div>
           <h3 data-i18n="feat.f6.t">Научная основа</h3>
           <p data-i18n="feat.f6.d">Модель воспроизводит признанные конструкции: мультипликативную модель конкуренции MCI, диффузию Басса, ADBUDG и adstock, кривую опыта Райта, CAPM с поправкой Хамады, Z′-счёт Альтмана, правило Тейлора, модель Линтнера, страховой запас и Incoterms 2020.</p>
@@ -577,6 +578,13 @@ html[data-theme="light"] .cta{background:
             <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="feat.f7.i3">Предполётная проверка перед завершением периода</span></li>
             <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="feat.f7.i4">Полный и упрощённый режимы интерфейса</span></li>
           </ul>
+        </article>
+
+        <article class="card reveal">
+          <div class="card-icon"><svg class="ic"><use href="#i-network"/></svg></div>
+          <h3 data-i18n="feat.f8.t">Карта влияний в духе Democracy 4</h3>
+          <p data-i18n="feat.f8.d">35 факторов и 67 связей: размер круга — влияние, толщина линии — сила связи. Клик — детали, поиск, зум и перетаскивание.</p>
+          <a class="link-more" href="oborot-simulator-v7.html"><span data-i18n="feat.f8.link">Посмотреть в игре</span><svg class="ic sm"><use href="#i-arrow"/></svg></a>
         </article>
       </div>
     </div>
@@ -702,7 +710,7 @@ html[data-theme="light"] .cta{background:
           <button type="button" class="thumb" data-gi="2" aria-pressed="false"><img src="docs/assets/screenshots/debrief-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t2">Разбор периода</span></button>
           <button type="button" class="thumb" data-gi="3" aria-pressed="false"><img src="docs/assets/screenshots/palette-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t3">Поиск Ctrl+K</span></button>
           <button type="button" class="thumb" data-gi="4" aria-pressed="false"><img src="docs/assets/screenshots/dialog-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t4">Старт игры</span></button>
-          <button type="button" class="thumb" data-gi="5" aria-pressed="false"><img src="docs/assets/screenshots/tablet-ru-light.png" alt="" loading="lazy" width="820" height="1180"><span data-i18n="gal.t5">Планшет</span></button>
+          <button type="button" class="thumb" data-gi="5" aria-pressed="false"><img src="docs/assets/screenshots/map-ru-dark.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t5">Карта влияний</span></button>
         </div>
       </div>
     </div>
@@ -859,6 +867,9 @@ var I18N = {
     'feat.f7.i2': 'Предупреждения ведут к нужному полю ссылкой «Исправить →»',
     'feat.f7.i3': 'Предполётная проверка перед завершением периода',
     'feat.f7.i4': 'Полный и упрощённый режимы интерфейса',
+    'feat.f8.t': 'Карта влияний в духе Democracy 4',
+    'feat.f8.d': '35 факторов и 67 связей: размер круга — влияние, толщина линии — сила связи. Клик — детали, поиск, зум и перетаскивание.',
+    'feat.f8.link': 'Посмотреть в игре',
     'how.eyebrow': 'Игровой цикл',
     'how.title': 'Одно полугодие — четыре шага',
     'how.lead': 'От решений до разбора: игра учит проверять гипотезы, а не угадывать.',
@@ -904,7 +915,7 @@ var I18N = {
     'prod.note': 'Значения — стартовые условия по умолчанию; играть можно за любой продукт.',
     'gal.eyebrow': 'Скриншоты',
     'gal.title': 'Посмотрите изнутри',
-    'gal.lead': 'Светлая и тёмная темы, русский и английский, настольный и планшетный экраны.',
+    'gal.lead': 'Светлая и тёмная темы, русский и английский, интерактивная карта влияний и планшетная раскладка.',
     'gal.prev': 'Предыдущий скриншот',
     'gal.next': 'Следующий скриншот',
     'gal.t0': 'Обзор · RU',
@@ -912,13 +923,13 @@ var I18N = {
     'gal.t2': 'Разбор периода',
     'gal.t3': 'Поиск Ctrl+K',
     'gal.t4': 'Старт игры',
-    'gal.t5': 'Планшет',
+    'gal.t5': 'Карта влияний',
     'gal.c0': 'Обзор компании · RU · светлая тема',
     'gal.c1': 'Маркетинг → Цена · EN · тёмная тема',
     'gal.c2': 'Разбор полугодия: «прогноз против факта»',
     'gal.c3': 'Командный поиск Ctrl+K',
     'gal.c4': 'Новая игра: выбор стартового продукта',
-    'gal.c5': 'Планшетная раскладка',
+    'gal.c5': 'Интерактивная карта влияний · 35 факторов · 67 связей',
     'rep.eyebrow': 'Исследование',
     'rep.title': 'Не просто игра — обоснованная модель',
     'rep.d': 'Аналитический отчёт — это аудит экономической модели и интерфейса, обоснование переработки v7 и план калибровки v8. В нём более 250 источников и 23 реальных кейса из практики компаний.',
@@ -1023,6 +1034,9 @@ var I18N = {
     'feat.f7.i2': 'Warnings link straight to the field that needs a fix',
     'feat.f7.i3': 'Pre-flight check before ending the period',
     'feat.f7.i4': 'Full and simplified interface modes',
+    'feat.f8.t': 'A Democracy 4-style influence map',
+    'feat.f8.d': '35 factors and 67 links: circle size is influence, line thickness is link strength. Click for details, search, zoom and drag.',
+    'feat.f8.link': 'See it in the game',
     'how.eyebrow': 'Game loop',
     'how.title': 'One half-year, four steps',
     'how.lead': 'From decisions to debrief: the game teaches you to test hypotheses, not to guess.',
@@ -1068,7 +1082,7 @@ var I18N = {
     'prod.note': 'Values are default starting conditions; any product is playable.',
     'gal.eyebrow': 'Screenshots',
     'gal.title': 'Take a look inside',
-    'gal.lead': 'Light and dark themes, Russian and English, desktop and tablet screens.',
+    'gal.lead': 'Light and dark themes, Russian and English, the interactive influence map and a tablet layout.',
     'gal.prev': 'Previous screenshot',
     'gal.next': 'Next screenshot',
     'gal.t0': 'Overview · RU',
@@ -1076,13 +1090,13 @@ var I18N = {
     'gal.t2': 'Period debrief',
     'gal.t3': 'Ctrl+K search',
     'gal.t4': 'New game',
-    'gal.t5': 'Tablet',
+    'gal.t5': 'Influence map',
     'gal.c0': 'Company overview · RU · light theme',
     'gal.c1': 'Marketing → Pricing · EN · dark theme',
     'gal.c2': 'Half-year debrief: forecast versus actual',
     'gal.c3': 'Ctrl+K command palette',
     'gal.c4': 'New game: choosing a starting product',
-    'gal.c5': 'Tablet layout',
+    'gal.c5': 'Interactive influence map · 35 factors · 67 links',
     'rep.eyebrow': 'Research',
     'rep.title': 'Not just a game — an evidence-based model',
     'rep.d': 'The analytical report audits the economic model and the interface, justifies the v7 redesign and lays out a calibration plan for v8. It cites 250+ sources and 23 real-world company cases.',
@@ -1112,7 +1126,7 @@ var LANG = 'ru';
 function t(key) { var d = I18N[LANG] || I18N.ru; return d[key] !== undefined ? d[key] : (I18N.ru[key] || ''); }
 
 /* ---- gallery ---- */
-var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'tablet-ru-light.png'];
+var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'map-ru-dark.png'];
 var gi = 0;
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function updateGalleryCaption() {
@@ -1132,9 +1146,9 @@ function showShot(i) {
     void img.offsetWidth;
     img.classList.add('swap');
   }
-  img.width = gi === 5 ? 820 : 1440;
-  img.height = gi === 5 ? 1180 : 900;
-  view.classList.toggle('contain', gi === 5);
+  img.width = 1440;
+  img.height = 900;
+  view.classList.remove('contain');
   document.getElementById('galNum').textContent = pad2(gi + 1) + ' / ' + pad2(GAL.length);
   var thumbs = document.querySelectorAll('.thumb');
   for (var k = 0; k < thumbs.length; k++) {
