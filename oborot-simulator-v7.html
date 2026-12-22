@@ -7443,46 +7443,26 @@ function imapMount() {
     const A = byId[e.a], B = byId[e.b];
     const dx = B.px - A.px, dy = B.py - A.py;
     const dist = Math.hypot(dx, dy) || 1;
-    let off = (0.10 + 0.08 * ((e.i * 7) % 5) / 4) * dist;
-    off = Math.min(off, 96) * ((e.i % 2) ? 1 : -1);
-    const nx = -dy / dist, ny = dx / dist;
-    const cx = (A.px + B.px) / 2 + nx * off, cy = (A.py + B.py) / 2 + ny * off;
-    const r1 = A.r + 5, r2 = B.r + 10;
-    const N = Math.max(26, Math.min(64, Math.round(dist / 12)));
-    const raw = [];
-    for (let k = 0; k <= N; k++) {
-      const tt = k / N, u = 1 - tt;
-      raw.push({ x: u * u * A.px + 2 * u * tt * cx + tt * tt * B.px, y: u * u * A.py + 2 * u * tt * cy + tt * tt * B.py });
-    }
-    let i0 = 0; while (i0 < N && Math.hypot(raw[i0].x - A.px, raw[i0].y - A.py) < r1) i0++;
-    let i1 = N; while (i1 > i0 && Math.hypot(raw[i1].x - B.px, raw[i1].y - B.py) < r2) i1--;
-    if (i1 - i0 < 2) return '';
-    const pts = raw.slice(i0, i1 + 1);
-    let dstr = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
-    for (let k = 1; k < pts.length; k++) dstr += 'L' + pts[k].x.toFixed(1) + ' ' + pts[k].y.toFixed(1);
-    const cum = [0];
-    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
-    const total = cum[cum.length - 1];
+    const ux = dx / dist, uy = dy / dist;
+    const gapA = A.r + 5, gapB = B.r + 10;
+    const total = dist - gapA - gapB;
+    if (total < 4) return '';
+    const x1 = A.px + ux * gapA, y1 = A.py + uy * gapA;
+    const x2 = B.px - ux * gapB, y2 = B.py - uy * gapB;
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const dstr = 'M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1);
     const w = 1.3 + 7.2 * Math.pow(e.s, 1.3);
-    function at(len) {
-      let k = 1; while (k < cum.length - 1 && cum[k] < len) k++;
-      const seg = cum[k] - cum[k - 1] || 1, tt = Math.max(0, Math.min(1, (len - cum[k - 1]) / seg));
-      const p = pts[k - 1], q = pts[k];
-      return { x: p.x + (q.x - p.x) * tt, y: p.y + (q.y - p.y) * tt, ang: Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI };
-    }
     let inner = '<path class="imap-line" d="' + dstr + '" stroke-width="' + w.toFixed(1) + '"/>';
-    if (e.sg !== 0 && total > 46) {
+    if (e.sg !== 0 && total > 40) {
       let spacing = Math.max(34, 46 + w * 2.4);
-      if (total / spacing > 7) spacing = total / 7;
+      if (total / spacing > 8) spacing = total / 8;
       const sc = (0.74 + w * 0.065).toFixed(2);
-      for (let pos = 24 + w * 1.2; pos < total - 24; pos += spacing) {
-        const p = at(pos);
-        inner += '<path class="imap-chev" d="M-4.8 -4.4L4.2 0L-4.8 4.4" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ') rotate(' + p.ang.toFixed(1) + ') scale(' + sc + ')"/>';
+      for (let pos = 22 + w * 1.2; pos < total - 22; pos += spacing) {
+        inner += '<path class="imap-chev" d="M-4.8 -4.4L4.2 0L-4.8 4.4" transform="translate(' + (x1 + ux * pos).toFixed(1) + ' ' + (y1 + uy * pos).toFixed(1) + ') rotate(' + ang.toFixed(1) + ') scale(' + sc + ')"/>';
       }
     }
-    const pe = at(total);
     const al = 9 + w * 0.85, aw = 4 + w * 0.55;
-    inner += '<path class="imap-arrow" d="M0 0L' + (-al).toFixed(1) + ' ' + (-aw).toFixed(1) + 'L' + (-al).toFixed(1) + ' ' + aw.toFixed(1) + 'Z" transform="translate(' + pe.x.toFixed(1) + ' ' + pe.y.toFixed(1) + ') rotate(' + pe.ang.toFixed(1) + ')"/>';
+    inner += '<path class="imap-arrow" d="M0 0L' + (-al).toFixed(1) + ' ' + (-aw).toFixed(1) + 'L' + (-al).toFixed(1) + ' ' + aw.toFixed(1) + 'Z" transform="translate(' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ') rotate(' + ang.toFixed(1) + ')"/>';
     const cls = e.sg > 0 ? 'pos' : e.sg < 0 ? 'neg' : 'neu';
     return '<g class="imap-edge ' + cls + '" data-a="' + e.a + '" data-b="' + e.b + '" data-i="' + e.i + '">' + inner + '</g>';
   }
@@ -7653,8 +7633,8 @@ function imapMount() {
     if (!dragInfo.moved) { dragInfo.moved = true; dragInfo.el.classList.add('dragging'); hideTip(); }
     const k = IM_STATE.view ? IM_STATE.view.k : 1;
     const n = byId[dragInfo.id];
-    n.px = Math.max(34, Math.min(IM_W - 34, dragInfo.ox + dx / k));
-    n.py = Math.max(34, Math.min(IM_H - 34, dragInfo.oy + dy / k));
+    n.px = dragInfo.ox + dx / k;
+    n.py = dragInfo.oy + dy / k;
     dragInfo.el.style.left = n.px.toFixed(1) + 'px';
     dragInfo.el.style.top = n.py.toFixed(1) + 'px';
     if (!dragInfo.raf) dragInfo.raf = requestAnimationFrame(() => { if (!dragInfo) return; dragInfo.raf = 0; renderEdges(); });
@@ -7705,18 +7685,31 @@ function imapMount() {
     const v = IM_STATE.view; if (!v) return;
     elWorld.style.transform = 'translate(' + v.tx.toFixed(1) + 'px,' + v.ty.toFixed(1) + 'px) scale(' + v.k.toFixed(4) + ')';
   }
-  function fitView() {
+  function boundsInfo() {
+    let minX = 0, minY = 0, maxX = IM_W, maxY = IM_H, moved = false;
+    nodes.forEach((n) => {
+      const x1 = n.px - n.r - 20, x2 = n.px + n.r + 20, y1 = n.py - n.r - 12, y2 = n.py + n.r + 34;
+      if (x1 < minX) { minX = x1; moved = true; }
+      if (y1 < minY) { minY = y1; moved = true; }
+      if (x2 > maxX) { maxX = x2; moved = true; }
+      if (y2 > maxY) { maxY = y2; moved = true; }
+    });
+    const bw = maxX - minX, bh = maxY - minY;
     const cw = elVp.clientWidth || 900, ch = elVp.clientHeight || 600;
-    const k = Math.max(0.5, Math.min(cw / IM_W, ch / IM_H) * 0.985);
-    IM_STATE.view = { k: k, tx: (cw - IM_W * k) / 2, ty: (ch - IM_H * k) / 2, user: false };
+    let k = Math.min(cw / bw, ch / bh) * 0.985;
+    k = moved ? Math.max(0.14, k) : Math.max(0.5, k);
+    return { minX: minX, minY: minY, bw: bw, bh: bh, moved: moved, k: k, cw: cw, ch: ch };
+  }
+  function fitView() {
+    const b = boundsInfo();
+    IM_STATE.view = { k: b.k, tx: (b.cw - b.bw * b.k) / 2 - b.minX * b.k, ty: (b.ch - b.bh * b.k) / 2 - b.minY * b.k, user: false };
     applyView();
   }
   function setUserView(k, tx, ty) { IM_STATE.view = { k: k, tx: tx, ty: ty, user: true }; applyView(); }
   function zoomAt(px, py, factor) {
     const v = IM_STATE.view || { k: 1, tx: 0, ty: 0 };
-    const cw = elVp.clientWidth, ch = elVp.clientHeight;
-    const kFit = Math.min(cw / IM_W, ch / IM_H) * 0.985;
-    const kmin = Math.max(0.35, kFit * 0.72), kmax = 2.6;
+    const b = boundsInfo();
+    const kmin = Math.max(0.12, b.k * 0.72), kmax = Math.max(2.6, b.k * 1.2);
     const k2 = Math.max(kmin, Math.min(kmax, v.k * factor));
     if (Math.abs(k2 - v.k) < 0.0001) return;
     const wx = (px - v.tx) / v.k, wy = (py - v.ty) / v.k;

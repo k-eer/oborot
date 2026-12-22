@@ -69,13 +69,13 @@ flowchart LR
 
 An interactive map of factors, decisions and results — inspired by the influence screen of **Democracy 4**.
 
-<img src="docs/assets/screenshots/map-ru-dark.png" alt="Turnover interactive influence map: 35 factors and 67 links" width="100%">
+<img src="docs/assets/screenshots/map-ru-dark.png?v=2" alt="Turnover interactive influence map: 35 factors and 67 links" width="100%">
 
 - **Circle = influence.** A node’s radius equals the sum of all its link strengths: Product appeal, Net profit and Demand and sales are the largest hubs.
 - **Line = link strength.** Line thickness is the strength of influence, chevrons show the direction, colour shows the sign: green is a same-direction link, red is opposite, dashed grey depends on conditions.
 - **Live data.** Badges on nodes show current values: revenue, EBITDA, net profit, cash, price, demand, unit cost, rating. The map recalculates after every turn.
 - **From insight to action.** Clicking a circle opens a panel with a description, incoming and outgoing links (strength in percent) and an “Open this section in the game” button.
-- **Navigation.** Search across factors, filter by five groups, zoom with the wheel and buttons, drag the background and the circles, keyboard focus and Esc.
+- **Navigation.** Search across factors, filter by five groups, zoom with the wheel and buttons, drag the background and the circles anywhere on the map without limits, keyboard focus and Esc.
 
 <sub>Screenshot: dark theme, Russian interface. In the game the map lives under <b>Knowledge → Influence map</b>; the reference tables (model chains, scientific models, decisions and the measure catalogue) remain below it.</sub>
 
@@ -83,7 +83,7 @@ An interactive map of factors, decisions and results — inspired by the influen
 <summary><b>Detail panel: clicking “Net profit”</b></summary>
 <br>
 
-![Detail panel of the selected factor](docs/assets/screenshots/map-selected-ru-dark.png)
+![Detail panel of the selected factor](docs/assets/screenshots/map-selected-ru-dark.png?v=2)
 
 </details>
 

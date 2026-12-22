@@ -710,7 +710,7 @@ html[data-theme="light"] .cta{background:
           <button type="button" class="thumb" data-gi="2" aria-pressed="false"><img src="docs/assets/screenshots/debrief-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t2">Разбор периода</span></button>
           <button type="button" class="thumb" data-gi="3" aria-pressed="false"><img src="docs/assets/screenshots/palette-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t3">Поиск Ctrl+K</span></button>
           <button type="button" class="thumb" data-gi="4" aria-pressed="false"><img src="docs/assets/screenshots/dialog-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t4">Старт игры</span></button>
-          <button type="button" class="thumb" data-gi="5" aria-pressed="false"><img src="docs/assets/screenshots/map-ru-dark.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t5">Карта влияний</span></button>
+          <button type="button" class="thumb" data-gi="5" aria-pressed="false"><img src="docs/assets/screenshots/map-ru-dark.png?v=2" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t5">Карта влияний</span></button>
         </div>
       </div>
     </div>
@@ -1126,7 +1126,7 @@ var LANG = 'ru';
 function t(key) { var d = I18N[LANG] || I18N.ru; return d[key] !== undefined ? d[key] : (I18N.ru[key] || ''); }
 
 /* ---- gallery ---- */
-var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'map-ru-dark.png'];
+var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'map-ru-dark.png?v=2'];
 var gi = 0;
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function updateGalleryCaption() {
