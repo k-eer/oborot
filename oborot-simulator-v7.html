@@ -377,6 +377,31 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+// ---------- статистические функции (без зависимостей) ----------
+function normCDF(x) { // Абрамович — Стегун 7.1.26, погрешность < 1,5e-7
+  if (x === 0) return 0.5;
+  const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
+  return x > 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
+}
+function normInv(p) { // рациональная аппроксимация Питера Аклама, погрешность < 1,2e-9
+  p = clamp(p, 1e-12, 1 - 1e-12);
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  const plow = 0.02425, phigh = 1 - plow;
+  if (p < plow) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > phigh) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+function stdNorm(rng) { return Math.sqrt(-2 * Math.log(Math.max(1e-12, rng()))) * Math.cos(2 * Math.PI * rng()); } // Бокс — Мюллер
+function studentT(rng, df = 5) { // стандартизированное распределение Стьюдента с единичной дисперсией
+  const z = stdNorm(rng); let chi2 = 0;
+  for (let i = 0; i < df; i++) { const u = stdNorm(rng); chi2 += u * u; }
+  return (z / Math.sqrt(chi2 / df)) / Math.sqrt(df / (df - 2));
+}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sum = (arr) => arr.reduce((s, x) => s + (+x || 0), 0);
 const deep = (o) => JSON.parse(JSON.stringify(o));
@@ -461,6 +486,39 @@ const PROMO = {
   wom: { n: 'Сарафанное радио (word-of-mouth)', reach: [0.85, 0.15, 0], eff: 0.8, dig: 0.5, loy: 0.5, cost: 1 },
 };
 const PROMO_PMULT = { A: 1, B: 0.8, C: 1.2 };
+// классы переноса рекламного эффекта: бренд (λ = 0,28), средний (0,12), перформанс (0,04)
+const PROMO_CARRY = { tv: 'brand', sponsor: 'brand', charity: 'brand', publicity: 'brand', wom: 'brand', gr: 'brand',
+  radio: 'mid', press: 'mid', outdoor: 'mid', indoor: 'mid', cinema: 'mid', smm: 'mid', media: 'mid', event: 'mid', gamif: 'mid',
+  context: 'perf', seo: 'perf', crm: 'perf', pos: 'perf', personal: 'perf' };
+// Mixed Logit: латентные кластеры потребителей (разрушают IIA): w — доля, alphaP — чувствительность к цене, betaQ — к качеству, betaB — к бренду, u0 — полезность внешней альтернативы
+const ML_CLUSTERS = {
+  c: [{ w: 0.35, alphaP: 3.6, betaQ: 0.7, betaB: 0.6, u0: 0.25 }, { w: 0.45, alphaP: 2.2, betaQ: 1.3, betaB: 1.0, u0: 0.20 }, { w: 0.20, alphaP: 1.0, betaQ: 2.3, betaB: 1.5, u0: 0.15 }],
+  b: [{ w: 0.40, alphaP: 3.8, betaQ: 1.0, betaB: 0.4, u0: 0.15 }, { w: 0.40, alphaP: 2.8, betaQ: 1.8, betaB: 0.7, u0: 0.15 }, { w: 0.20, alphaP: 1.6, betaQ: 2.8, betaB: 1.0, u0: 0.10 }],
+};
+// стартовое состояние «типичной» компании для калибровки внешней альтернативы
+const ML_REF = { brand: 0.7 + (0.4 + 0.4 * 0.25) * 0.1 + 0.3 * 0.42, war: 1 + 0.12 * 0.5, firms: 6,
+  chan: { c: 0.25 + 0.35 * 0.4 + 0.35 * 0.3 + 0.3 * 0.2, b: 0.25 + 0.45 * 0.4 + 0.15 * 0.2 + 0.1 * 0.4 + 0.3 * 0.3 } };
+function mlRefAd(p, s) { // рекламный член при стартовом наборе инструментов (инфляция 1, зрелость ИТ 0,25)
+  const dp = { promo: defaultPromo(p), promoBoost: 0 }, si = SKEYS.indexOf(s); let press = 0;
+  for (const k in PROMO) { const T = PROMO[k], b = dp.promo[k] ? PROMO[k].cost * PROMO_PMULT[p] : 0; if (!b) continue; const digF = T.dig ? (0.5 + 0.25) * T.dig + (1 - T.dig) : (1.3 - 0.5 * 0.25); press += b * T.reach[si] * T.eff * digF; }
+  const AB = MODEL.adbudg, Kq = Math.pow(AB.K * PRODUCTS[p].adRef, AB.gamma), Sg = Math.pow(Math.max(0, press), AB.gamma);
+  return 1 + AB.max * Sg / (Kq + Sg);
+}
+const ML_CAL = {};
+function mlOutsideShift(p, s) { // сдвиг полезности внешней альтернативы: при стартовых базовых ценах её доля равна PRODUCTS[p].outside (для B/C — 10%)
+  const key = p + s; if (ML_CAL[key] !== undefined) return ML_CAL[key];
+  const target = PRODUCTS[p].outside > 0 ? PRODUCTS[p].outside : 0.10, cl = ML_CLUSTERS[s], n = ML_REF.firms;
+  const lnRest = Math.log(ML_REF.chan[s]) + Math.log(mlRefAd(p, s)) + Math.log(ML_REF.war);
+  const uRef = cl.map((k) => k.betaB * Math.log(ML_REF.brand) + lnRest);
+  const share = (dlt) => sum(cl.map((k, i) => k.w * Math.exp(k.u0 + dlt) / (Math.exp(k.u0 + dlt) + n * Math.exp(uRef[i]))));
+  let lo = -30, hi = 30;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (share(mid) < target) lo = mid; else hi = mid; }
+  return (ML_CAL[key] = (lo + hi) / 2);
+}
+function mlWeights(s, pain) { // веса кластеров; при спаде доходов в B2C бюджетный кластер тяжелеет за счёт премиального
+  const cl = ML_CLUSTERS[s], sh = s === 'c' ? Math.min(0.15, pain * 0.4) : 0;
+  return cl.map((k, i) => ({ w: i === 0 ? k.w + sh : i === cl.length - 1 ? k.w - sh : k.w, alphaP: k.alphaP, betaQ: k.betaQ, betaB: k.betaB, u0: k.u0 }));
+}
 const BRAND_TOOLS = {
   brandbook: { n: 'Разработка и продвижение бренд-бука', kind: 'once', cost: 4.5, aw: 0.03, loy: 0.03, inf: 'узнаваемость и лояльность ↑ (разово, навсегда)' },
   agencies: { n: 'Привлечение брендинговых агентств', kind: 'rec', cost: 7.8, aw: 0.03, loy: 0.01, inf: 'узнаваемость ↑' },
@@ -790,20 +848,22 @@ const AR_SALE_NP = { p: 0.15, s: 0.3 }; // дисконт при продаже 
 
 // ---------- v5: научно обоснованные модели (параметры) ----------
 const MODEL = {
-  // Адсток (Broadbent, 1979; Koyck): накопленное рекламное давление S_t = A_t + λ·S_{t−1}
-  adstock: 0.45,
-  // Отклик на рекламу ADBUDG (Little, 1970): 1 + max·S^γ / ((K·adRef)^γ + S^γ) — S-образная кривая с насыщением
-  adbudg: { max: 1.0, gamma: 1.4, K: 2.2 },
+  // Нормированный адсток по классам инструментов (Broadbent, 1979; Koyck): S_t = (1 − λ)·press_t + λ·S_{t−1}
+  adstock: { brand: 0.28, mid: 0.12, perf: 0.04 },
+  // Отклик на рекламу: калиброванная кривая Хилла 1 + max·S^γ / ((K·adRef)^γ + S^γ) (ADBUDG, Little, 1970; Shapiro et al.)
+  adbudg: { max: 0.38, gamma: 1.25, K: 2.0 },
   // Референтная цена (Kalyanaram & Winer, 1995; теория перспектив Канемана–Тверски): потери весят больше выигрышей
   refPrice: { w: 0.6, c: { loss: 0.9, gain: 0.4 }, b: { loss: 0.5, gain: 0.25 } },
   // Обобщённая модель диффузии Басса (Bass, 1969; Bass, Krishnan & Jain, 1994) для новых рынков; за полугодие
   bass: { B: { p: 0.012, q: 0.09, M: 14, N0: 0.16, repl: 0.05, bP: 0.8, bA: 0.12 }, C: { p: 0.008, q: 0.13, M: 22, N0: 0.06, repl: 0.03, bP: 1.0, bA: 0.15 } },
   // Кривая опыта (Wright, 1936; BCG): затраты труда × (кумулятивный выпуск)^log2(PR)
   learning: { A: 0.97, B: 0.9, C: 0.85, floor: 0.62 },
-  // CAPM + формула Хамады для WACC; премия за риск рынка, безрычаговые беты отраслей, премия за размер
-  capm: { erp: 0.06, size: 0.02, beta: { A: 0.9, B: 1.15, C: 1.45 }, gTerm: 0.03 },
-  // Инфляция AR(1) и правило Тейлора для ключевой ставки (Taylor, 1993) с инерцией
-  macro: { piTarget: 0.035, rho: 0.6, piSd: 0.008, rStar: 0.02, aPi: 0.5, aY: 0.5, smooth: 0.7 },
+  // Стоимость капитала: CAPM с бетой долга по Майлзу — Эззеллу; динамическая ERP (Damodaran) = erp + ebpK·EBP; долгосрочная безрисковая = rfReal + инфляция
+  capm: { erp: 0.044, ebpK: 0.5, rfReal: 0.025, beta: { A: 0.9, B: 1.15, C: 1.45 } },
+  // Макро: кривая IS + нелинейная Inv-L NKPC (Benigno & Eggertsson) + пороговое внимание к инфляции (Pfäuti)
+  // + инерционное правило Тейлора (Taylor, 1993); шоки — стандартизированный Student-t (df = 5)
+  macro: { piTarget: 0.035, rStar: 0.02, isRho: 0.65, isA: 0.35, sdD: 0.022, yKink: 0.02, nkRho: 0.45, nkExp: 0.55, nkY: 0.06, nkTight: 0.30, sdS: 0.006,
+    attnLo: 0.20, attnHi: 0.45, attnBand: 0.015, aPi: 0.5, aY: 0.5, smooth: 0.65, sdRate: 0.003 },
   // Одноиндексная модель Шарпа (1963): доходность = μ + β·рынок + ε; облигации — дюрация
   secBeta: { blue: 0.9, second: 1.35, fund: 0.95, gov: 0, corp: 0.1 }, mktSd: 0.07, duration: { gov: 3, corp: 2.5 },
   // Частичная адаптация дивидендов Линтнера (Lintner, 1956): ожидание D* = D_{t−1} + s·(target·ЧП − D_{t−1})
@@ -828,18 +888,35 @@ const REAL = {
 /* ===== Корпорация v2 — состояние, решения по умолчанию, вспомогательные функции ===== */
 'use strict';
 
+// нейтральная ключевая ставка в стационарном состоянии (r* + годовая целевая инфляция)
+const neutralRate = () => MODEL.macro.rStar + (Math.pow(1 + MODEL.macro.piTarget, 2) - 1);
 function genMacro(state, period) {
   const rng = mulberry32(state.seed * 7 + period * 101);
   const prev = state.macro;
   const MM = MODEL.macro;
-  // инфляция за полугодие: AR(1) вокруг цели
-  const infl = clamp(MM.piTarget + MM.rho * ((prev ? prev.infl : MM.piTarget) - MM.piTarget) + (rng() - 0.5) * 2 * MM.piSd * 1.7, 0.012, 0.07);
-  const purch = clamp((prev ? prev.purch : 1) * (1 + (rng() - 0.5) * 0.06) * 0.7 + 0.3 - (prev ? (prev.refi - 0.085) * 0.4 : 0), 0.85, 1.15);
-  // ключевая ставка по правилу Тейлора с инерцией: i* = r* + π + aπ(π − π*) + aY·разрыв выпуска
-  const piA = Math.pow(1 + infl, 2) - 1, piT = Math.pow(1 + MM.piTarget, 2) - 1;
-  const iStar = MM.rStar + piA + MM.aPi * (piA - piT) + MM.aY * (purch - 1) * 0.5;
-  const refiPrev = prev ? prev.refi : 0.085;
-  const refi = clamp(MM.smooth * refiPrev + (1 - MM.smooth) * iStar + (rng() - 0.5) * 0.004, 0.05, 0.16);
+  const piT = MM.piTarget, piTAnn = Math.pow(1 + piT, 2) - 1, rStar = MM.rStar;
+  const inflPrev = prev ? prev.infl : piT, piExpPrev = prev && prev.piExp !== undefined ? prev.piExp : piT, yGapPrev = prev && prev.yGap !== undefined ? prev.yGap : 0;
+  const refiPrev = prev ? prev.refi : neutralRate(); // старт — в стационарном состоянии, без смещения
+  const mktVar = state.nextMktVar !== undefined && state.nextMktVar !== null ? state.nextMktVar : MODEL.mktSd * MODEL.mktSd; // GARCH(1,1), старт 0,07²
+  // шоки спроса и предложения
+  const zD = studentT(rng, 5), zS = studentT(rng, 5);
+  // кривая IS: разрыв выпуска (в стационарном состоянии среднее равно нулю)
+  const rRealPrev = refiPrev - (Math.pow(1 + piExpPrev, 2) - 1);
+  const yGap = clamp(MM.isRho * yGapPrev - MM.isA * (rRealPrev - rStar) + MM.sdD * zD, -0.15, 0.15);
+  const purch = clamp(1 + yGap, 0.85, 1.15);
+  // нелинейная Inv-L NKPC: выше порога перегрева инфляция ускоряется
+  const tight = Math.max(0, yGap - MM.yKink);
+  const infl = clamp(MM.nkRho * inflPrev + MM.nkExp * piExpPrev + MM.nkY * yGap + MM.nkTight * tight + (yGap > MM.yKink ? 1.5 : 1.0) * MM.sdS * zS, 0.005, 0.09);
+  // пороговое внимание к инфляции: ожидания сильнее реагируют при отклонении от цели
+  const attn = Math.abs(infl - piT) > MM.attnBand ? MM.attnHi : MM.attnLo;
+  const piExp = (1 - attn) * piT + attn * infl;
+  // инерционное правило Тейлора
+  const piAnn = Math.pow(1 + infl, 2) - 1;
+  const iStar = rStar + piAnn + MM.aPi * (piAnn - piTAnn) + MM.aY * yGap;
+  const refi = clamp(MM.smooth * refiPrev + (1 - MM.smooth) * iStar + MM.sdRate * stdNorm(rng), 0.03, 0.22);
+  // избыточная премия облигаций (Gilchrist — Zakrajšek) и макро-фактор для кредитного риска
+  const ebp = clamp(0.005 - 0.15 * yGap + 0.4 * Math.max(0, Math.sqrt(mktVar) - MODEL.mktSd), 0, 0.045);
+  const zMacro = clamp(yGap / 0.035, -3, 3);
   const foreign = clamp((prev ? prev.foreign : 1.02) + (rng() - 0.5) * 0.05, 0.9, 1.08);
   const fashion = clamp((prev ? prev.fashion : 0.25) + (rng() - 0.45) * 0.1, 0.05, 0.9);
   const it = clamp((prev ? prev.it : 0.25) + 0.04 + (rng() - 0.5) * 0.03, 0.1, 0.95);
@@ -849,7 +926,7 @@ function genMacro(state, period) {
   const bankDelta = [0, 1, 2].map(() => (rng() - 0.4) * 0.02);
   const news = [], eff = {};
   if (period > 1 && rng() < 0.75) { const n = NEWS_POOL[Math.floor(rng() * NEWS_POOL.length)]; news.push(n.t); Object.assign(eff, n.eff); }
-  return { period, infl, refi, refiPrev, purch, foreign, fashion, it, inflIdx, wageIdx, matIdx, bankDelta, news, eff };
+  return { period, infl, piExp, yGap, purch, refi, refiPrev, mktVar, zMacro, ebp, foreign, fashion, it, inflIdx, wageIdx, matIdx, bankDelta, news, eff };
 }
 
 const PERSONAS = [
@@ -882,7 +959,9 @@ function newCompany(id, name, color, isPlayer, persona) {
     channels: { store: 0.4, dealer: 0.3, wholesale: 0.4, online: 0.2, gov: 0.2 },
     products: { A: newProductState(true), B: newProductState(false), C: newProductState(false) }, lastPrice: { A: 45 }, salesSetup: { onlineStore: true }, lastAcc: 0,
     partners: { giant: 0.3, small: 0.2, intl: 0 }, contracts: { giant: { type: 'disc', until: 0 }, small: { type: 'disc', until: 0 }, intl: { type: 'disc', until: 0 } },
-    capital: 370, reserveCap: 20, retained: 0, lossCarry: 0,
+    capital: 250, reserveCap: 20, retained: 0, lossCarry: 0,
+    wip: { A: { units: 0, cost: 0 }, B: { units: 0, cost: 0 }, C: { units: 0, cost: 0 } },
+    cumProd: { A: 400000, B: 0, C: 0 }, expStock: { A: 400000, B: 0, C: 0 }, wms: { ops: 0.4, mon: 0.4, tgt: 0.4, ppl: 0.4 },
     shares: 100, ipoDone: false, publicFloat: 0, sharePrice: 0, divPaidTotal: 0, lastDiv: 0, divPolicy: 'zero', divLockUntil: 0, trust: 1,
     holders: { maj: 0.85, min: 0.05, mgmt: 0.1 }, holdersSat: { maj: 0.6, min: 0.6, mgmt: 0.6 },
     creditScore: 60, cumNP: 0, history: [], projectsDone: 0, maBonus: { ad: 0, rnd: 0 }, maOwned: {}, penaltiesCum: 0,
@@ -931,7 +1010,7 @@ function defaultDecisions(c) {
       dep: { 0: { amount: 0, term: 2, periodic: true }, 1: { amount: 0, term: 2, periodic: true }, 2: { amount: 0, term: 2, periodic: true } },
       bills: 0, creditPol: 'cons', skonto: 0, factoring: false, arSell: { p: false, s: false, x: false }, arCourt: false, arDefer: false,
       repayExtra: 0, reserveExtra: 0, acceptLoss: true },
-    dividends: { policy: c ? c.divPolicy : 'zero', reinvest: 0.85, sum: 20, minSum: 10, pct: 0.3, growth: 0.02, form: 'cash' },
+    dividends: { policy: c ? c.divPolicy : 'zero', reinvest: 0.85, sum: 20, minSum: 10, pct: 0.3, growth: 0.02, form: 'cash', buyback: 0 },
     ma: { target: 'none', audit: false, wg: false, loanShare: 0.5, mode: 'cash' },
     stakes: {}, trade: {},
     ipo: { go: false, bank: 1, contract: 'best', roadshow: 1, share: 0.2, pMin: 0, pMax: 0, month: 9, extra: 0 },
@@ -940,7 +1019,8 @@ function defaultDecisions(c) {
 
 // ---------- баланс ----------
 function equipNet(c) { let s = 0; for (const p of PKEYS) for (const l of c.lines[p]) if (!l.lease) s += l.net; return s; }
-function invValue(c) { return sum(PKEYS.map((p) => c.inv[p].units * c.inv[p].cost / 1000 + c.mr[p].units * c.mr[p].cost / 1000)); }
+function wipValue(c, p) { return c.wip && c.wip[p] ? c.wip[p].units * c.wip[p].cost / 1000 : 0; }
+function invValue(c) { return sum(PKEYS.map((p) => c.inv[p].units * c.inv[p].cost / 1000 + c.mr[p].units * c.mr[p].cost / 1000 + wipValue(c, p))); }
 function fgValue(c) { return sum(PKEYS.map((p) => c.inv[p].units * c.inv[p].cost / 1000)); }
 function arTotal(c) { return c.ar.n + c.ar.p + c.ar.s + c.ar.x; }
 function constrValue(c) { return sum(c.lineOrders.filter((o) => !o.lease).map((o) => o.capex)) + sum(c.buildOrders.map((o) => o.capex)); }
@@ -970,10 +1050,20 @@ function mods(c, d) {
   }
   for (const dep of DEPUTIES) if (c.deputies[dep.id] && dep.eff) for (const k in dep.eff) o[k] = (o[k] || 0) + dep.eff[k];
   o.adEff = (o.adEff || 0) + c.maBonus.ad; o.rndSucc = (o.rndSucc || 0) + c.maBonus.rnd;
-  const cu = c.culture;
-  if (cu.type === 'ped') { o.prodDefect = (o.prodDefect || 0) - 0.15 * cu.lvl; }
-  if (cu.type === 'ind') { o.productivity = (o.productivity || 0) + 0.06 * cu.lvl; }
-  if (cu.type === 'fam') { o.chanBonus = (o.chanBonus || 0) + 0.05 * cu.lvl; }
+  const fx = cultureFx(c); for (const k in fx) o[k] = (o[k] || 0) + fx[k];
+  // WMS: сводный индекс структурированного менеджмента — до +12% к выработке и до −20% к браку
+  if (c.wms) { const wn = clamp((avg(Object.values(c.wms)) - 0.4) / 0.6, 0, 1); o.productivity = (o.productivity || 0) + 0.12 * wn; o.prodDefect = (o.prodDefect || 0) - 0.20 * wn; }
+  return o;
+}
+// единый источник операционных эффектов корпоративной культуры: применяется один раз в mods()
+function cultureFx(c) {
+  const o = {}, cu = c.culture;
+  if (!cu || !cu.type || !(cu.lvl > 0)) return o;
+  const L = cu.lvl, E = CULTURES[cu.type].eff;
+  // культура — вторичный модификатор стиля: умеренные эффекты (не более ±4%), каждый применяется один раз
+  if (cu.type === 'ped') { o.productivity = 0.04 * L; o.prodDefect = -0.04 * L; }
+  else if (cu.type === 'ind') { o.productivity = 0.04 * L; o.prodDefect = -0.04 * L; o.matPrice = -0.04 * L; }
+  else if (cu.type === 'fam') { o.productivity = -0.04 * L; o.chanBonus = 0.04 * L; o.chanGain = 0.04 * L; }
   return o;
 }
 const M = (o, k) => o[k] || 0;
@@ -996,7 +1086,11 @@ function bankRate(state, c, bank, kind, collCover) {
   const spread = 0.09 * (1 - c.creditScore / 100);
   let base = m.refi + spread + m.bankDelta[bank] - (c.deputies.cfo ? 0.01 : 0) - (c.decisions && c.decisions.finance.rks === bank ? 0.005 : 0);
   base -= clamp(collCover || 0, 0, 1.5) * 0.01;
-  base += (c.covWaiver ? 0.02 : 0) + (c.covenantBreach ? 0.01 : 0) + clamp(c.pd || 0, 0, 0.4) * MODEL.lgd * (1 - clamp((collCover || 0) * 0.5, 0, 0.6)) * 0.5; // ожидаемые потери PD×LGD
+  base += (c.covWaiver ? 0.02 : 0) + (c.covenantBreach ? 0.01 : 0);
+  // ожидаемые потери по Фраю — Джейкобсу: процикличные PD и LGD + избыточная премия облигаций
+  { const pdPiT = c.pdPiT !== undefined && c.pdPiT !== null ? c.pdPiT : clamp(c.pd || 0, 0, 0.4), lgdFJ = c.lgdFJ !== undefined && c.lgdFJ !== null ? c.lgdFJ : MODEL.lgd;
+    const lgdEff = lgdFJ * (1 - clamp((collCover || 0) * 0.45, 0, 0.65));
+    base += (pdPiT * lgdEff) / (1 - pdPiT * 0.5) + (m.ebp || 0); }
   if (kind === 'lt') return Math.max(0.03, base + 0.01);
   if (kind === 'st') return Math.max(0.03, base + 0.005);
   if (kind === 'od') return (m.refi + spread) * 2;
@@ -1005,8 +1099,17 @@ function bankRate(state, c, bank, kind, collCover) {
   return base;
 }
 function collateralValue(c, d) { let v = 0; for (const k in COLLATERAL) if (d.finance.collateral[k]) v += COLLATERAL[k].val(c) * COLLATERAL[k].w; return v; }
-function creditLineLimit(c) { const rev = c.lastRep ? c.lastRep.revenue : 900; return Math.max(0, Math.round(rev * 0.25 * c.creditScore / 100 + collateralValue(c, c.decisions) * 0.3)); }
-function ltLoanLimit(c) { return Math.max(0, Math.round(Math.max(0, equity(c)) * 0.6 + collateralValue(c, c.decisions) * 0.6 - sum(c.loans.map((l) => l.principal)) * 0.3)); }
+// гибридный кредитный лимит (Lian & Ma): 80% — ёмкость под денежный поток (3,5 × EBITDA за год), 20% — залоговая ёмкость
+function debtCapacity(c) {
+  const h = c.history, last = c.lastRep;
+  const e1 = last && last.ind ? last.ind.ebitda : (last ? (last.revenue || 0) * 0.08 : 0);
+  const e0 = h.length > 1 && h[h.length - 2].ind ? h[h.length - 2].ind.ebitda : e1;
+  const ebitdaTTM = e1 + e0, totalDebt = sum(c.loans.map((l) => l.principal)) + c.stLoan + c.overdraft;
+  const cfCap = Math.max(0, 3.5 * ebitdaTTM - totalDebt), abCap = Math.max(0, collateralValue(c, c.decisions) * 0.75 - totalDebt * 0.5);
+  return Math.round(Math.max(0.80 * cfCap + 0.20 * abCap, abCap));
+}
+function creditLineLimit(c) { return debtCapacity(c); }
+function ltLoanLimit(c) { return debtCapacity(c); }
 
 function supplierMix(d) {
   const pu = d.purchase; const keys = Object.keys(SUPPLIERS);
@@ -1027,8 +1130,8 @@ function matQualityFactor(d, kind) { // kind: 'defect' | 'cost' | 'transport' | 
   }
   return tw ? f / tw : 1;
 }
-function unitVarCost(state, c, d, p) {
-  const P = PRODUCTS[p], m = state.macro, w = supplierMix(d), pu = d.purchase;
+function unitVarCost(state, c, d, p, moIn) {
+  const P = PRODUCTS[p], m = state.macro, w = supplierMix(d), pu = d.purchase, mo = moIn || mods(c, d);
   let sup = 0, deliv = 0;
   for (const k in w) {
     const g = pu[k], ct = CONTRACTS[c.contracts[k].type === 'disc' ? g.contract : c.contracts[k].type] || CONTRACTS.disc;
@@ -1037,8 +1140,7 @@ function unitVarCost(state, c, d, p) {
   }
   const matOpt = c.techs.material.eq[p] ? 0.92 : 1;
   const bm = d.m.bonusMaterial ? 0.96 : 1;
-  const cu = c.culture.type ? (CULTURES[c.culture.type].eff.sp || 0) * c.culture.lvl : 0;
-  const mat = P.mat * m.matIdx * sup * matQualityFactor(d, 'cost') * bm * (0.25 + 0.75 * matOpt) * (1 + cu);
+  const mat = P.mat * m.matIdx * sup * matQualityFactor(d, 'cost') * bm * (0.25 + 0.75 * matOpt) * (1 + M(mo, 'matPrice'));
   const delivery = P.mat * m.matIdx * deliv;
   const lf = 0.5 + 0.5 * learnF(c, p); // половина эффекта кривой опыта — на энергию и отходы
   const energy = P.energy * m.inflIdx * (c.techs.energy.eq[p] ? 0.75 : 1) * lf;
@@ -1087,17 +1189,41 @@ function evalLineProject(state, c, p, sizeIdx) {
   const varc = (P.mat + P.energy + P.disp + P.labor * WAGE.wrk * 1.3 * 6 + P.ship) * m.inflIdx;
   const cf = sellable * (price * 0.85 - varc) / 1000 - (capex * 0.07 + (p === 'A' ? 0 : P.barrier * 0.3)) * 0.3;
   const flows = [-capex]; for (let i = 1; i <= 10; i++) flows.push(i === 1 ? 0 : cf);
-  const rate = Math.sqrt(1 + DISCOUNT_RATE) - 1; // полугодовая ставка дисконтирования
+  const waccNow = costOfCapital(state, c).wacc, hurdle = c.hurdleRate !== undefined && c.hurdleRate !== null ? c.hurdleRate : waccNow + 0.025;
+  const rate = Math.sqrt(1 + hurdle) - 1; // полугодовая барьерная ставка (Gormsen & Huber)
   const npv = flows.reduce((s, f, i) => s + f / Math.pow(1 + rate, i), 0);
   const irr = Math.pow(1 + irrOf(flows), 2) - 1;
   let cum = 0, dpp = null; flows.forEach((f, i) => { cum += f / Math.pow(1 + rate, i); if (dpp === null && cum >= 0 && i > 0) dpp = i / 2; });
-  return { capex, npv, irr, pi: (npv + capex) / capex, dpp, units: L.size, opCost: sellable * varc / 1000, area: L.size * P.m2 };
+  return { capex, npv, irr, pi: (npv + capex) / capex, dpp, units: L.size, opCost: sellable * varc / 1000, area: L.size * P.m2, wacc: waccNow, hurdle, wedge: c.hurdleWedge || 0 };
 }
 
+// Миграция сохранений версии 6 к версии 7: инициализация новых полей состояния
+function migrateState(st) {
+  if (!st || !st.companies) return st;
+  const m = st.macro || {};
+  if (m.piExp === undefined || m.piExp === null) m.piExp = m.infl;
+  if (m.yGap === undefined || m.yGap === null) m.yGap = (m.purch || 1) - 1;
+  if (m.mktVar === undefined || m.mktVar === null) m.mktVar = MODEL.mktSd * MODEL.mktSd;
+  if (m.zMacro === undefined || m.zMacro === null) m.zMacro = clamp(m.yGap / 0.035, -3, 3);
+  if (m.ebp === undefined || m.ebp === null) m.ebp = clamp(0.005 - 0.15 * m.yGap, 0, 0.045);
+  st.macro = m;
+  for (const c of st.companies) {
+    if (!c.wip) c.wip = { A: { units: 0, cost: 0 }, B: { units: 0, cost: 0 }, C: { units: 0, cost: 0 } };
+    if (!c.expStock) c.expStock = Object.assign({ A: 400000, B: 0, C: 0 }, c.cumProd || {});
+    if (!c.wms) c.wms = { ops: 0.4, mon: 0.4, tgt: 0.4, ppl: 0.4 };
+    if (c.hurdleRate === undefined) c.hurdleRate = null; // инициализируется при первом шаге
+    if (c.lastTenderShortRatio === undefined) c.lastTenderShortRatio = 0;
+    if (c.decisions && c.decisions.dividends && c.decisions.dividends.buyback === undefined) c.decisions.dividends.buyback = 0;
+    for (const q of PKEYS) { const pr = c.products && c.products[q]; if (pr) { pr.adst = {}; pr.adstPrev = {}; } } // адсток старой версии — число, новый — по классам инструментов
+  }
+  st.avgProps = st.avgProps || {};
+  st.version = 7;
+  return st;
+}
 function newGame(opts) {
   opts = opts || {};
   const seed = opts.seed || Math.floor(Math.random() * 1e9);
-  const state = { version: 6, difficulty: opts.difficulty || 'hard', ratingMode: opts.ratingMode || 'value', divQueue: {}, diff: {}, lastAvgP: {}, seed, period: 1, maxPeriods: opts.maxPeriods || 10, macro: null, companies: [], log: [],
+  const state = { version: 7, difficulty: opts.difficulty || 'hard', ratingMode: opts.ratingMode || 'value', divQueue: {}, diff: {}, lastAvgP: {}, seed, period: 1, maxPeriods: opts.maxPeriods || 10, macro: null, companies: [], log: [],
     secPx: Object.fromEntries(Object.keys(SECURITIES).map((k) => [k, SECURITIES[k].p0])), secHist: {}, deputyTaken: {} };
   for (const k in state.secPx) state.secHist[k] = [state.secPx[k]];
   SEC_PX = state.secPx;
@@ -1115,7 +1241,6 @@ function newGame(opts) {
   for (const c of state.companies) { c.decisions.premises.rentM2 = Math.max(0, Math.ceil((areaNeedNext(c, 1) - c.area.prod) / 50) * 50); c.decisions.wh.sopM2 = Math.max(0, Math.ceil((whNeedEst(c) - c.area.wh) / 50) * 50); }
   return state;
 }
-function cultE(c, k) { return c.culture && c.culture.type ? (CULTURES[c.culture.type].eff[k] || 0) * c.culture.lvl : 0; }
 // подсказки по площадям на следующий период
 function areaNeedNext(c, t) {
   let need = 0;
@@ -1126,7 +1251,7 @@ function areaNeedNext(c, t) {
 }
 function whNeedEst(c) {
   let need = 0;
-  for (const p of PKEYS) { const cap = sum(c.lines[p].map((l) => l.size)); need += (c.inv[p].units + cap * 0.12 + c.mr[p].units * 0.5) * PRODUCTS[p].whM2; }
+  for (const p of PKEYS) { const cap = sum(c.lines[p].map((l) => l.size)); need += (c.inv[p].units + cap * 0.12 + c.mr[p].units * 0.5 + (c.wip && c.wip[p] ? c.wip[p].units : cap * 0.02) * 0.5) * PRODUCTS[p].whM2; }
   return need;
 }
 
@@ -1145,8 +1270,14 @@ function stakeAvailable(state, c) {
 
 // кривая опыта: множитель трудоёмкости
 function learnF(c, p) {
-  const PR = MODEL.learning[p], Q0 = PRODUCTS[p].lines[0].size * 2, cum = (c.cumProd && c.cumProd[p]) || 0;
+  const PR = MODEL.learning[p], Q0 = PRODUCTS[p].lines[0].size * 2, cum = c.expStock && c.expStock[p] !== undefined ? c.expStock[p] : ((c.cumProd && c.cumProd[p]) || 0); // эффективный запас опыта
   return Math.max(MODEL.learning.floor, Math.pow((cum + Q0) / Q0, Math.log2(PR)));
+}
+// переключение (leapfrogging): при проникновении ноутбуков и серверов свыше 25% часть спроса (до 8%) уходит из зрелого рынка смартфонов
+function switchLossOf(state) {
+  const base = (q) => PRODUCTS[q].base.c + PRODUCTS[q].base.b + PRODUCTS[q].base.g, tot = base('B') + base('C'); let loss = 0;
+  for (const q of ['B', 'C']) { const ds = state.diff && state.diff[q]; if (!ds || !ds.M) continue; loss += 0.08 * clamp((ds.N / ds.M - 0.25) / 0.25, 0, 1) * base(q) / tot; }
+  return Math.min(0.08, loss);
 }
 // диффузия Басса: инициализация и индекс спроса
 function bassInit(p) {
@@ -1154,26 +1285,31 @@ function bassInit(p) {
   const M = B.M, N = B.N0 * M, a0 = (B.p + B.q * N / M) * (M - N), d0 = a0 + B.repl * N;
   return { M, N, d0, idx: 1, x: 1, hist: [1] };
 }
-function bassStep(st, p, x) {
+// Обобщённая модель Нортона — Басса: replFx — множитель темпа замены (отраслевая надёжность и прирост свойств)
+function bassStep(st, p, x, replFx = 1) {
   const B = MODEL.bass[p];
   const a = (B.p + B.q * st.N / st.M) * (st.M - st.N) * x;
-  const dem = a + B.repl * st.N;
+  const dem = a + B.repl * replFx * st.N;
   st.N = Math.min(st.M, st.N + a); st.idx = dem / st.d0; st.x = x; st.hist.push(st.idx);
   return st.idx;
 }
-// CAPM + Хамада: стоимость капитала и WACC (годовые)
+// Стоимость капитала и WACC (годовые): бета долга (Berk & DeMarzo), формула Майлза — Эззелла, динамическая ERP
 function costOfCapital(state, c) {
-  const m = state.macro, t = 0.2;
+  const m = state.macro, t = TAXES.income;
   const rev = c.lastRep && c.lastRep.revBy ? c.lastRep.revBy : { A: 1, B: 0, C: 0 };
   const tot = sum(PKEYS.map((p) => rev[p] || 0)) || 1;
   const bU = sum(PKEYS.map((p) => MODEL.capm.beta[p] * (rev[p] || 0) / tot)) || MODEL.capm.beta.A;
-  const debt = sum(c.loans.map((l) => l.principal)) + c.stLoan + c.overdraft, eq = Math.max(1, equity(c));
-  const bL = bU * (1 + (1 - t) * Math.min(debt / eq, 4));
-  const ke = m.refi + bL * MODEL.capm.erp + MODEL.capm.size;
+  const debt = sum(c.loans.map((l) => l.principal)) + c.stLoan + c.overdraft;
+  const E_mkt = Math.max(equity(c), (c.mktPrice || 0) * c.shares, 1);
+  const erp = MODEL.capm.erp + MODEL.capm.ebpK * (m.ebp || 0);
   const kdRaw = debt > 0 ? (sum(c.loans.map((l) => l.principal * l.rate)) + c.stLoan * (c.stRate || 0) + c.overdraft * m.refi * 2) / debt : m.refi + 0.03;
+  const bD = clamp(0.03 + 1.2 * (c.pd || 0.03) + 2.0 * Math.max(0, kdRaw - m.refi - 0.015), 0.0, 0.45);
+  const bL = bU + (bU - bD) * Math.min(debt / E_mkt, 4) * (1 - t * kdRaw / (1 + kdRaw));
+  const rfLong = MODEL.capm.rfReal + (Math.pow(1 + (m.piExp !== undefined && m.piExp !== null ? m.piExp : m.infl), 2) - 1);
+  const ke = rfLong + bL * erp;
   const kd = kdRaw * (1 - t);
-  const wacc = (eq * ke + debt * kd) / (eq + debt);
-  return { bU, bL, ke, kd, wacc, debt, eq };
+  const wacc = (E_mkt * ke + debt * kd) / (E_mkt + debt);
+  return { bU, bD, bL, ke, kd, kdRaw, erp, rfLong, wacc, debt, eq: E_mkt };
 }
 
 /* ===== Корпорация v2 — расчёт полугодия ===== */
@@ -1197,15 +1333,19 @@ function simulate(state, opts) {
 
   // ---------- рынок ценных бумаг ----------
   const newPx = {};
-  const mktF = forecast ? 0 : (rng() - 0.5) * 2 * MODEL.mktSd * 1.7; // общий рыночный фактор (модель Шарпа)
+  // общий рыночный фактор: GARCH(1,1) с тяжёлыми хвостами (Student-t, df = 5); в прогнозе шок = 0
+  const mktVar = m.mktVar !== undefined && m.mktVar !== null ? m.mktVar : MODEL.mktSd * MODEL.mktSd;
+  const mktF = forecast ? 0 : Math.sqrt(mktVar) * studentT(rng, 5);
+  state.nextMktVar = clamp(0.15 * Math.pow(MODEL.mktSd, 2) + 0.20 * (mktF * mktF) + 0.65 * mktVar, Math.pow(0.03, 2), Math.pow(0.25, 2));
   const dy = m.refi - (m.refiPrev === undefined ? m.refi : m.refiPrev);
   for (const k in SECURITIES) {
     const S = SECURITIES[k], beta = MODEL.secBeta[S.type] || 1;
     let ret;
-    if (S.type === 'gov' || S.type === 'corp') ret = -MODEL.duration[S.type] * dy + beta * mktF * 0.2 + (forecast ? 0 : (rng() - 0.5) * S.sig);
-    else { const idio = Math.sqrt(Math.max(0, S.sig * S.sig - Math.pow(beta * MODEL.mktSd, 2))) || S.sig * 0.5; ret = S.mu + beta * mktF + (forecast ? 0 : (rng() - 0.5) * 2 * idio * 1.7); }
+    if (S.type === 'gov' || S.type === 'corp') ret = -MODEL.duration[S.type] * dy + beta * mktF * 0.2 + (forecast ? 0 : S.sig * stdNorm(rng));
+    else { const idio = Math.sqrt(Math.max(0, S.sig * S.sig - Math.pow(beta * MODEL.mktSd, 2))) || S.sig * 0.5; ret = S.mu + beta * mktF + (forecast ? 0 : idio * (S.type === 'second' ? studentT(rng, 6) : stdNorm(rng))); }
     newPx[k] = Math.max(1, state.secPx[k] * (1 + ret));
     if (S.default && !forecast && rng() < S.default) { newPx[k] *= 0.4; state.secNews = (state.secNews || []).concat(`Дефолт эмитента: ${S.n}`); }
+    else if (S.default && forecast) newPx[k] *= 1 - 0.6 * S.default; // в прогнозе — ожидаемые потери от дефолта
   }
 
   // ---------- заместители (торги) ----------
@@ -1224,6 +1364,9 @@ function simulate(state, opts) {
     const d = c.decisions;
     if (c.bankrupt) bankruptDecisions(c, d); // конкурсное производство: компания не ведёт деятельность
     const mo = mods(c, d);
+    // инерционная барьерная ставка (Gormsen & Huber): WACC + корпоративный клин, сглаживание 80/20
+    { const waccNow = costOfCapital(state, c).wacc, wedge = 0.025 + 0.04 * Math.max(0, ((c.lastRep && c.lastRep.marketShareRev) || 0.16) - 0.15);
+      c.hurdleRate = c.hurdleRate === undefined || c.hurdleRate === null ? waccNow + 0.025 : 0.80 * c.hurdleRate + 0.20 * (waccNow + wedge); c.hurdleWedge = wedge; }
     const r = R[c.id] = { cf: {}, cost: {}, notes: c.pendingNote || [], warn: [], prod: {}, avail: {}, q: {}, mo };
     c.pendingNote = [];
     const cf = r.cf, cost = r.cost;
@@ -1315,7 +1458,7 @@ function simulate(state, opts) {
     // досрочное изъятие депозитов
     if (d.finance.depWithdraw) {
       for (const x of c.deposits) if (!x.early && d.finance.depWithdraw[x.bank]) r.warn.push(`${BANKS[x.bank]} не допускает досрочного изъятия депозита`);
-      const wd = d.finance.depWithdraw; for (const dpo of c.deposits.filter((x) => x.early && (wd === true || wd[x.bank]))) { const pen = dpo.amount * 0.01; cf.depositsIn = (cf.depositsIn || 0) + dpo.amount - pen; add(cost, 'finOther', pen); dpo.amount = 0; dpo.left = 0; }
+      const wd = d.finance.depWithdraw; for (const dpo of c.deposits.filter((x) => x.early && (wd === true || wd[x.bank]))) { const pen = dpo.amount * 0.01; cf.depositsIn = (cf.depositsIn || 0) + dpo.amount; add(cost, 'finOther', pen); dpo.amount = 0; dpo.left = 0; }
       c.deposits = c.deposits.filter((x) => x.left > 0);
     }
     // векселя
@@ -1381,7 +1524,8 @@ function simulate(state, opts) {
       if (tg === 'media') { c.maBonus.ad += 0.2 * integ; for (const p of PKEYS) c.products[p].aw = Math.min(1, c.products[p].aw + 0.08 * integ); }
       if (tg === 'tech') { const ks = Object.keys(TECHS).filter((k) => !c.techs[k].dev).slice(0, 2); for (const k of ks) c.techs[k].dev = true; c.maBonus.rnd += 0.1 * integ; }
       c.goodwill += Math.max(0, price - acquired);
-      if (chance(hidden)) { const loss = price * 0.3; add(cost, 'ma', loss); r.warn.push(`Сделка: выявлены скрытые обязательства купленной компании (−${Math.round(loss)} млн ₽)`); }
+      if (forecast) add(cost, 'ma', price * 0.3 * hidden); // ожидаемые потери от скрытых обязательств
+      else if (chance(hidden)) { const loss = price * 0.3; add(cost, 'ma', loss); r.warn.push(`Сделка: выявлены скрытые обязательства купленной компании (−${Math.round(loss)} млн ₽)`); }
       c.maOwned[tg] = t; c.projectsDone++;
       r.notes.push(`Приобретена компания: ${T.n}`);
     }
@@ -1433,11 +1577,19 @@ function simulate(state, opts) {
       empScore[cat] = { total: tw ? v / tw : 0.5, parts: sc };
     }
     r.empScore = empScore;
+    const wrkPrev = c.staff.wrk.n;
+    const relW = +d.hr.salary.wrk / Math.max(0.5, mktSal.wrk); // относительная зарплата рабочих
+    const effWageMult = clamp(1 + 0.18 * Math.log(relW), 0.88, 1.12); // зарплаты эффективности (Emanuel & Harrington)
     for (const cat in STAFF) {
       const st = c.staff[cat];
       const sat = clamp(0.5 + 1.2 * (+d.hr.salary[cat] - mktSal[cat]) + (cat === 'mgr' ? c.loMgr - 0.6 : ch.lo - 0.6) * 0.5, 0, 1);
       const lo = cat === 'mgr' ? c.loMgr : ch.lo;
-      const attr = clamp((0.09 - 0.12 * (sat - 0.5) - 0.1 * (lo - 0.6) - 0.04 * (ch.atm - 0.6)) * (1 + M(mo, 'attr')), 0.02, 0.3);
+      let attr = (0.09 - 0.12 * (sat - 0.5) - 0.1 * (lo - 0.6) - 0.04 * (ch.atm - 0.6)) * (1 + M(mo, 'attr'));
+      if (cat === 'wrk') {
+        attr *= 1 + 0.8 * Math.max(0, 1 - relW); // отставание оклада от рынка усиливает увольнения
+        if (m.infl > 0.035 && relW < 1.05) attr += 0.6 * (m.infl - 0.035) * Math.max(0, 1.05 - relW); // инфляционные переходы (Hurst et al.)
+      }
+      attr = clamp(attr, 0.02, 0.3);
       const leavers = Math.round(st.n * attr * noise(0.15));
       let n = st.n - leavers;
       if (cat === 'mgr') mgrLeaveShare = st.n ? leavers / st.n : 0;
@@ -1505,6 +1657,18 @@ function simulate(state, opts) {
     const engRatio = need.eng > 0 ? Math.min(1, c.staff.eng.n / need.eng) : 1;
     const mgrRatio = need.mgr > 0 ? Math.min(1, c.staff.mgr.n / need.mgr) : 1;
     r.staffRatio = staffRatio; r.engRatio = engRatio; r.mgrRatio = mgrRatio;
+    // WMS (Scur, Sadun, Van Reenen & Bloom): четыре столпа структурированного менеджмента; уход руководителей без резерва разрушает до 35% накопленного
+    c.wms = c.wms || { ops: 0.4, mon: 0.4, tgt: 0.4, ppl: 0.4 };
+    { const act = (id) => measureActive(c, d, id), any = (v) => (v ? 1 : 0);
+      const cov = {
+        ops: avg(['qcIn1', 'qcIn2', 'qcIn3', 'qcIn4', 'qcOp1', 'qcOp2', 'qcOp3', 'qcOp4', 'qcOp6', 'safeInstr'].map(act)),
+        mon: avg(['qcOp5', 'qcFix1', 'arRules', 'arMotiv', 'arCollect', 'arSecurity', 'arIT', 'arAnalysis', 'safeDocs', 'safeASU', 'whApp', 'whDb', 'whModule'].map(act)),
+        tgt: avg([any(Object.values(d.hr.assess || {}).some(Boolean)), any(PKEYS.some((q) => Object.values((d.prod[q] || {}).research || {}).some(Boolean))), act('bonusPlan'), act('resPlans'), act('resComp'), act('resDeleg'), act('resAction')]),
+        ppl: avg([any((+d.hr.qualTrain.wrk || 0) > 0 || (+d.hr.qualTrain.eng || 0) > 0 || (+d.hr.qualTrain.mgr || 0) > 0), act('bonusQuality'), act('bonusPlan'), act('qualCenters'), act('univQual'), act('resCreate'), act('resPlans'), act('resComp'), act('resDeleg'), act('resAction'), act('resTr1'), act('resTr2'), act('resTr3')]),
+      };
+      const loss = clamp(0.35 * mgrLeaveShare * (1 - c.reserve), 0, 0.35);
+      for (const k in c.wms) { const target = 0.4 + 0.6 * cov[k]; c.wms[k] = clamp(0.4 + (c.wms[k] + 0.3 * (target - c.wms[k]) - 0.4) * (1 - loss), 0, 1); }
+      c.wmsIdx = avg(Object.values(c.wms)); }
     const adminDisrupt = 1 + 0.4 * mgrLeaveShare * (1 - c.reserve) + 0.3 * (1 - mgrRatio);
 
     // ================= КБ =================
@@ -1618,7 +1782,7 @@ function simulate(state, opts) {
       let cs = S.cost;
       if (S.setup && (k === 'ownStores' || !c.salesSetup[k])) { cs += S.setup; c.salesSetup[k] = true; }
       add(cost, 'channels', cs * m.inflIdx);
-      for (const chn in S.ch) c.channels[chn] = clamp(c.channels[chn] + S.ch[chn] * (1 + M(mo, 'chanGain')) * (1 + cultE(c, 'sale') * 3) * (1 - c.channels[chn]), 0, 1);
+      for (const chn in S.ch) c.channels[chn] = clamp(c.channels[chn] + S.ch[chn] * (1 + M(mo, 'chanGain')) * (1 - c.channels[chn]), 0, 1);
     }
     for (const k in c.channels) c.channels[k] = clamp(c.channels[k] * 0.965, 0.02, 1);
     for (const p of PKEYS) { const dp = d.prod[p]; if (dp.tender && !(+dp.tenderVol > 0)) r.warn.push(`${PRODUCTS[p].name}: заявка на тендер без объёма поставки не принята`); dp.tenderDump = clamp(+dp.tenderDump || 0, 0, 0.3); }
@@ -1653,7 +1817,7 @@ function simulate(state, opts) {
     const inDetect = clamp(0.1 + M(mo, 'inDetect'), 0, 0.85);
     const opDetect = clamp(0.15 + M(mo, 'opDetect'), 0, 0.85);
     const fixRate = clamp(0.3 + M(mo, 'fixRate'), 0, 0.95);
-    r.qc = { matDef, inDetect, opDetect, fixRate };
+    r.qc = { matDef, inDetect, opDetect, fixRate, failP };
 
     // ================= ПРОИЗВОДСТВО =================
     // производственные площади: собственные + арендованные (решение), нехватка ограничивает выпуск
@@ -1672,7 +1836,7 @@ function simulate(state, opts) {
     r.accidents = acc; r.conflicts = confl; c.lastAcc = acc;
     const accDowntime = 0.006 * acc * sev;
     let materialsBought = 0, wrkNeedTot = sum(PKEYS.map((p) => need.byP[p])) || 1;
-    const prodMult = (0.85 + 0.2 * c.staff.wrk.q) * (0.95 + 0.1 * ch.dic) * (0.95 + 0.1 * ch.atm) * (d.hr.pay === 'piece' ? 1.08 : 1) * (1 + M(mo, 'productivity')) * (1 + cultE(c, 'prod'));
+    const prodMult = (0.85 + 0.2 * c.staff.wrk.q) * (0.95 + 0.1 * ch.dic) * (0.95 + 0.1 * ch.atm) * (d.hr.pay === 'piece' ? 1.08 : 1) * (1 + M(mo, 'productivity')) * effWageMult;
     r.prodMult = prodMult;
     for (const p of PKEYS) {
       const dp = d.prod[p], lines = c.lines[p];
@@ -1687,12 +1851,20 @@ function simulate(state, opts) {
       for (const l of lines) { cap += l.size * SHIFT_MULT[dp.shifts || 0] * (0.7 + 0.3 * l.cond); condAvg += l.cond * l.size; }
       condAvg = lines.length ? condAvg / sum(lines.map((l) => l.size)) : 1;
       const breakRate = clamp(0.04 * (1.5 - condAvg) * fuelWear * (1 + M(mo, 'breakdown')) * (c.techs.repair.eq[p] ? 0.75 : 1), 0, 0.3);
-      const downtime = clamp(breakRate + accDowntime - (+dp.safety.wip || 0), 0, 0.5);
+      const wipShare = clamp(+dp.safety.wip || 0, 0, 0.1);
+      const wipMitig = Math.min(breakRate * 0.6, wipShare * 0.45); // НЗП снижает простои с убывающей отдачей
+      const downtime = clamp(breakRate + accDowntime - wipMitig, 0, 0.5);
       cap *= staffRatio * (0.85 + 0.15 * engRatio) * prodMult * (1 - downtime) * areaF;
       cap = Math.floor(cap);
       const plan = dp.plan === null || dp.plan === undefined || dp.plan === '' ? cap : clamp(+dp.plan, 0, cap);
       // материалы
-      const uv = unitVarCost(state, c, d, p);
+      const uv = unitVarCost(state, c, d, p, mo);
+      // НЗП: страховой запас полуфабрикатов — актив; изменение актива — денежный поток
+      c.wip = c.wip || { A: { units: 0, cost: 0 }, B: { units: 0, cost: 0 }, C: { units: 0, cost: 0 } };
+      const wipUnits = Math.round(plan * wipShare), wipCostU = uv.mat * 0.6;
+      const oldWipVal = c.wip[p].units * c.wip[p].cost / 1000, newWipVal = wipUnits * wipCostU / 1000;
+      cf.wip = (cf.wip || 0) - (newWipVal - oldWipVal);
+      c.wip[p] = { units: wipUnits, cost: wipCostU };
       const mr = c.mr[p];
       const targetMr = plan * (+dp.safety.mr || 0);
       let order = Math.max(0, plan + targetMr - mr.units);
@@ -1707,15 +1879,21 @@ function simulate(state, opts) {
       materialsBought += kitsOk * (uv.mat + uv.delivery) / 1000;
       if (d.purchase.defPolicy === 'fix') add(cost, 'quality', caught * uv.mat * 0.3 / 1000);
       else for (const k in w) c.partners[k] = clamp(c.partners[k] - 0.002 * caught / Math.max(1, delivered) * 100, 0, 1);
-      const mrCostNew = (mr.units * mr.cost + kitsOk * (uv.mat + uv.delivery)) / Math.max(1, mr.units + kitsOk);
+      const mrCostNew = (mr.units + kitsOk) > 1e-9 ? (mr.units * mr.cost + kitsOk * (uv.mat + uv.delivery)) / (mr.units + kitsOk) : mr.cost; // при остатке меньше единицы старая цена не должна обнуляться
       const kitsAvail = mr.units + kitsOk;
-      let produced = Math.round(Math.min(plan, kitsAvail));
+      let produced = Math.floor(Math.min(plan, kitsAvail) + 1e-9); // не больше оплаченных комплектов: округление вверх создавало бы актив из воздуха
+      // организационное забывание (Benkard): запас опыта амортизируется, текучесть ускоряет забывание, стандартизация защищает
+      c.expStock = c.expStock || { A: (c.cumProd && c.cumProd.A) || 0, B: (c.cumProd && c.cumProd.B) || 0, C: (c.cumProd && c.cumProd.C) || 0 };
+      { const si = r.staffInfo.wrk || { leavers: 0, fired: 0 }, turnRate = (si.leavers + si.fired) / Math.max(1, wrkPrev);
+        const codify = clamp(0.25 * ((c.wms && c.wms.ops) || 0) + (c.own.ccStandards ? 0.1 : 0), 0, 0.35);
+        const baseDecay = 0.06 * (1 - codify), turnDecay = 0.55 * turnRate * (1 - codify);
+        c.expStock[p] = (c.expStock[p] || 0) * (1 - baseDecay) * Math.max(0.4, 1 - turnDecay) + produced; }
       c.cumProd = c.cumProd || { A: 400000, B: 0, C: 0 }; c.cumProd[p] = (c.cumProd[p] || 0) + produced;
       mr.units = Math.max(0, kitsAvail - produced); mr.cost = mrCostNew;
       if (produced < plan * 0.97 && plan > 0) r.warn.push(`${PRODUCTS[p].name}: нехватка сырья — выпуск ${produced} из ${Math.round(plan)}`);
       // брак
       const undetMat = (badKits - caught) / Math.max(1, delivered);
-      const prodDef = clamp(0.025 * (1.4 - 0.6 * c.staff.wrk.q) * (1.2 - 0.4 * ch.dic) * (d.hr.pay === 'piece' ? 1.15 : 1) * (1.25 - 0.25 * condAvg) * (1 + M(mo, 'prodDefect')) * (1 + cultE(c, 'def') * 2) + undetMat * 0.8, 0.002, 0.25);
+      const prodDef = clamp(0.025 * (1.4 - 0.6 * c.staff.wrk.q) * (1.2 - 0.4 * ch.dic) * (d.hr.pay === 'piece' ? 1.15 : 1) * (1.25 - 0.25 * condAvg) * (1 + M(mo, 'prodDefect')) + undetMat * 0.8, 0.002, 0.25);
       const detected = prodDef * opDetect, fixed = detected * fixRate, scrap = detected - fixed;
       const shipDef = prodDef - detected;
       const goodUnits = Math.round(produced * (1 - scrap));
@@ -1789,13 +1967,16 @@ function simulate(state, opts) {
     for (const s of SKEYS) {
       const pref = P.basePrice * m.inflIdx;
       const effE = (m.eff[p] || 1) * (m.eff[s] || 1);
-      const credAdj = s === 'c' ? clamp(1 - (m.refi - 0.085) * 1.5, 0.85, 1.05) : 1;
+      const credAdj = s === 'c' ? clamp(1 - (m.refi - neutralRate()) * 1.5, 0.85, 1.05) : 1;
       const growthIdx = MODEL.bass[p] && state.diff && state.diff[p] ? state.diff[p].idx : Math.pow(1 + P.growth, t - 1);
       const seas = (REAL.season[p] || [1, 1])[t % 2 === 1 ? 0 : 1] * (s === 'g' ? 1 : 1);
-      const baseUnits = P.base[s] * growthIdx * m.purch * m.foreign * effE * credAdj * (s === 'c' ? seas : 1 + (seas - 1) * 0.4);
+      const baseUnits = P.base[s] * growthIdx * m.purch * m.foreign * effE * credAdj * (s === 'c' ? seas : 1 + (seas - 1) * 0.4) * (p === 'A' && s !== 'g' ? 1 - switchLossOf(state) : 1);
       const players = s === 'g' ? offering.filter((c) => c.decisions.prod[p].tender && +c.decisions.prod[p].tenderVol > 0) : offering;
       const avgQ = players.length ? avg(players.map((c) => qs[c.id][s])) : 1;
       const attr = {}; let sumA = 0, sumAP = 0;
+      const isLogit = s !== 'g';
+      const pain = Math.max(0, 1.0 - m.purch) * 3.0; // «боль оплаты»: при спаде доходов реакция на повышение цены сильнее
+      const clusters = isLogit ? mlWeights(s, pain) : null, u0e = isLogit ? mlOutsideShift(p, s) : 0;
       for (const c of players) {
         const d = c.decisions, dp = d.prod[p], mo = R[c.id].mo, pr = c.products[p];
         let price = +dp.price, revPrice;
@@ -1807,25 +1988,36 @@ function simulate(state, opts) {
         dAttr += +disc.fixedCost * 0.6; dRev += +disc.fixedCost * 0.6;
         if (s === 'g') { price = price * (1 - (+dp.tenderDump || 0)); dAttr = 0; dRev = 0; }
         const attrPrice = price * (1 - dAttr); revPrice = price * (1 - dRev);
-        let priceTerm = Math.pow(Math.max(attrPrice, 0.5) / pref, -SEG_K[s] * P.kMult);
-        // референтная цена: сравнение с прошлой ценой компании и средней ценой рынка (асимметрия потерь/выигрышей)
-        const RP = MODEL.refPrice[s], lastOwn = c.lastPrice && c.lastPrice[p], lastMkt = state.lastAvgP && state.lastAvgP[p] && state.lastAvgP[p][s];
-        let refTerm = 1;
-        if (RP && lastOwn && lastMkt) { const RW = MODEL.refPrice.w; const ref = RW * lastOwn * (1 + m.infl) + (1 - RW) * lastMkt * (1 + m.infl); const dev = clamp((attrPrice - ref) / ref, -0.5, 0.8); refTerm = Math.exp(-(dev > 0 ? RP.loss : RP.gain) * dev); }
-        priceTerm *= refTerm;
+        const priceTerm = Math.pow(Math.max(attrPrice, 0.5) / pref, -SEG_K[s] * P.kMult); // используется в B2G (MCI)
+        // референтная цена: привычная цена компании и средняя цена рынка; вогнутая функция ценности и «боль оплаты» (Neumann — Böckenholt; Dias et al.)
+        const lastOwn = c.lastPrice && c.lastPrice[p], lastMkt = state.lastAvgP && state.lastAvgP[p] && state.lastAvgP[p][s];
+        const ref = lastOwn && lastMkt ? MODEL.refPrice.w * lastOwn * (1 + m.infl) + (1 - MODEL.refPrice.w) * lastMkt * (1 + m.infl) : pref;
+        const dev = clamp((attrPrice - ref) / ref, -0.5, 0.8);
+        let refUtil = dev > 0 ? -(0.65 * (1 + 0.5 * pain)) * Math.log(1 + 2.0 * dev) : 0.42 * Math.log(1 + 2.0 * Math.abs(dev));
+        if (s === 'b') refUtil *= 0.6;
         const qualTerm = Math.pow(Math.max(0.1, qs[c.id][s]) / Math.max(0.1, avgQ), 1.2);
         const brandTerm = 0.7 + (0.4 + 0.4 * m.fashion) * pr.aw + 0.3 * pr.loy;
         let cov = 0; for (const chn in CHAN_W[s]) cov += CHAN_W[s][chn] * c.channels[chn];
         if (s !== 'g') cov += 0.02 * (+d.sales.hiddenAds || 0) * CHAN_W[s].dealer / 0.35 + M(mo, 'chanBonus');
         const chanTerm = 0.25 + cov;
-        let press = 0;
+        let press = 0; const clsP = { brand: 0, mid: 0, perf: 0 }, clsD = { brand: 0, mid: 0, perf: 0 };
         const si = SKEYS.indexOf(s);
-        const spP = promoSpend(state, dp, p); for (const k in PROMO) { const T = PROMO[k]; const b = spP[k]; if (!b) continue; const digF = T.dig ? (0.5 + m.it) * T.dig + (1 - T.dig) : (1.3 - 0.5 * m.it); press += b * T.reach[si] * T.eff * digF; }
+        const spP = promoSpend(state, dp, p); for (const k in PROMO) { const T = PROMO[k]; const b = spP[k]; if (!b) continue; const digF = T.dig ? (0.5 + m.it) * T.dig + (1 - T.dig) : (1.3 - 0.5 * m.it); const v = b * T.reach[si] * T.eff * digF; press += v; clsP[PROMO_CARRY[k]] += v; if (T.dig) clsD[PROMO_CARRY[k]] += v; }
         press *= 1 + M(mo, 'adEff');
+        // нормированный адсток по классам: S_t = (1 − λ)·press_t + λ·S_{t−1}; без истории S_0 = press_0
         pr.adst = pr.adst || {}; pr.adstPrev = pr.adstPrev || {};
-        const stock = press + MODEL.adstock * (pr.adstPrev[s] || 0); pr.adst[s] = stock; // адсток
+        const prevS = pr.adstPrev[s] && typeof pr.adstPrev[s] === 'object' ? pr.adstPrev[s] : null, curS = {};
+        let stock = 0, digStock = 0;
+        for (const cls of ['brand', 'mid', 'perf']) {
+          const lam = MODEL.adstock[cls], cur = clsP[cls] * (1 + M(mo, 'adEff')), curD = clsD[cls] * (1 + M(mo, 'adEff'));
+          const Sv = prevS ? (1 - lam) * cur + lam * (prevS[cls] || 0) : cur, Sd = prevS ? (1 - lam) * curD + lam * (prevS[cls + 'D'] || 0) : curD;
+          curS[cls] = Sv; curS[cls + 'D'] = Sd; stock += Sv; digStock += Sd;
+        }
+        pr.adst[s] = curS;
+        const syn = 1 + 0.25 * (curS.brand / (curS.brand + P.adRef)); // накопленное бренд-давление усиливает цифровые каналы
+        stock += (syn - 1) * digStock;
         const AB = MODEL.adbudg, Kq = Math.pow(AB.K * P.adRef, AB.gamma), Sg = Math.pow(Math.max(0, stock), AB.gamma);
-        let adTerm = 1 + AB.max * Sg / (Kq + Sg); // ADBUDG
+        let adTerm = 1 + AB.max * Sg / (Kq + Sg); // кривая Хилла
         if (pr.cumAds < P.barrier * m.inflIdx) adTerm *= 0.35;
         const rndTerm = pr.cumRnd < P.barrierRnd * m.inflIdx ? 0.7 : 1;
         const warTerm = 1 + 0.12 * (+dp.warranty || 0);
@@ -1833,25 +2025,50 @@ function simulate(state, opts) {
         let posTerm = 1;
         if (dp.positioning !== 'none') { const rk = (rank[dp.positioning] || {})[c.id] || 9; posTerm = rk === 1 ? 1.08 : rk === 2 ? 1.02 : 0.95; }
         const A = priceTerm * qualTerm * brandTerm * chanTerm * adTerm * rndTerm * warTerm * credTerm * posTerm;
-        attr[c.id] = { A, price: revPrice, listPrice: +dp.price, press, terms: { refTerm, priceTerm, qualTerm, brandTerm, chanTerm, adTerm, rndTerm, warTerm, credTerm, posTerm } };
+        const at = attr[c.id] = { A, price: revPrice, listPrice: +dp.price, attrPrice, press, ref, dev, refUtil, terms: { priceTerm, qualTerm, brandTerm, chanTerm, adTerm, rndTerm, warTerm, credTerm, posTerm } };
+        if (s === 'g') { const T = PROMO.gr; at.grPress = clamp(spP.gr * T.reach[2] * T.eff * (1.3 - 0.5 * m.it) * (1 + M(mo, 'adEff')) / (P.adRef * 0.5), 0, 1); }
+        if (isLogit) { // полезность предложения в каждом латентном кластере
+          const lnP = Math.log(Math.max(attrPrice, 0.5) / pref), lnQ = Math.log(Math.max(0.1, qs[c.id][s]) / Math.max(0.1, avgQ)), lnB = Math.log(brandTerm);
+          const lnRest = Math.log(chanTerm * adTerm * rndTerm * warTerm * credTerm * posTerm);
+          at.u = clusters.map((k) => -k.alphaP * P.kMult * lnP + refUtil + k.betaQ * lnQ + k.betaB * lnB + lnRest);
+        }
         sumA += A; sumAP += A * attrPrice;
       }
-      const avgP = sumA > 0 ? sumAP / sumA : pref;
-      const Q = baseUnits * Math.pow(avgP / pref, -P.elast) * noise(P.vol * 0.3);
-      const outsideUnits = P.outside * baseUnits;
-      const pool = Math.max(0, Q - outsideUnits);
-      market[p].seg[s] = { Q, outside: outsideUnits, pool, avgP, pref, demand: {}, sold: {}, attr, baseUnits };
-      if (s !== 'g') { for (const c of players) market[p].seg[s].demand[c.id] = sumA > 0 ? pool * attr[c.id].A / sumA : 0; }
-      else {
-        // госзаказ разбит на лоты; каждый лот выигрывает одна компания (вероятность ∝ привлекательность³), объём ограничен заявкой
+      if (isLogit) {
+        // Mixed Logit: доля внутри кластера — логит по полезностям с внешней альтернативой; спрос = потенциал × Σ w_k·p_ik
+        const potential = baseUnits * noise(P.vol * 0.3);
+        const demand = {}; let outsideShare = 0;
+        for (let ki = 0; ki < clusters.length; ki++) {
+          const k = clusters[ki]; let maxU = k.u0 + u0e;
+          for (const c of players) maxU = Math.max(maxU, attr[c.id].u[ki]);
+          const e0 = Math.exp(k.u0 + u0e - maxU); let den = e0;
+          for (const c of players) den += Math.exp(attr[c.id].u[ki] - maxU);
+          outsideShare += k.w * e0 / den;
+          for (const c of players) demand[c.id] = (demand[c.id] || 0) + k.w * Math.exp(attr[c.id].u[ki] - maxU) / den;
+        }
+        const outsideUnits = potential * outsideShare;
+        let sumD = 0, sumDP = 0;
+        for (const c of players) { demand[c.id] *= potential; attr[c.id].share = potential > 0 ? demand[c.id] / potential : 0; sumD += demand[c.id]; sumDP += demand[c.id] * attr[c.id].attrPrice; }
+        market[p].seg[s] = { Q: potential, outside: outsideUnits, pool: Math.max(0, potential - outsideUnits), avgP: sumD > 0 ? sumDP / sumD : pref, pref, demand, sold: {}, attr, baseUnits };
+      } else {
+        const avgP = sumA > 0 ? sumAP / sumA : pref;
+        const Q = baseUnits * Math.pow(avgP / pref, -P.elast) * noise(P.vol * 0.3);
+        const outsideUnits = P.outside * baseUnits;
+        const pool = Math.max(0, Q - outsideUnits);
+        market[p].seg[s] = { Q, outside: outsideUnits, pool, avgP, pref, demand: {}, sold: {}, attr, baseUnits };
+        // B2G: квазилинейный скоринговый аукцион (Asker & Cantillon); лоты разыгрываются острым логитом Гумбеля (τ = 0,045)
+        const qualified = players.filter((c) => qs[c.id].g >= 2.5); // порог качества для допуска к торгам
+        const avgQg = qualified.length ? avg(qualified.map((c) => qs[c.id].g)) : 1;
+        const score = (c) => 0.55 * (-Math.log(Math.max(0.5, attr[c.id].attrPrice) / pref)) + 0.35 * Math.log(Math.max(0.1, qs[c.id].g) / Math.max(0.1, avgQg)) + 0.10 * (c.channels.gov + (attr[c.id].grPress || 0)) - 0.15 * (c.lastTenderShortRatio || 0);
         const lots = Math.max(1, Math.round(TENDER_LOTS[p] * (forecast ? 1 : noise(0.12)))), lot = pool / lots;
-        const won = {}, cap = {}; for (const c of players) { won[c.id] = 0; cap[c.id] = +c.decisions.prod[p].tenderVol; market[p].seg[s].demand[c.id] = 0; }
-        const w3 = (c) => Math.pow(attr[c.id].A, 3);
+        const won = {}, cap = {}, sc = {}; for (const c of players) { won[c.id] = 0; cap[c.id] = +c.decisions.prod[p].tenderVol; market[p].seg[s].demand[c.id] = 0; if (qualified.includes(c)) sc[c.id] = score(c); }
         for (let i = 0; i < lots; i++) {
-          const cand = players.filter((c) => cap[c.id] >= lot * 0.5); if (!cand.length) break;
-          const tot = sum(cand.map(w3)); if (tot <= 0) break;
-          if (forecast) { for (const c of cand) { const q = Math.min(cap[c.id], lot * w3(c) / tot); market[p].seg[s].demand[c.id] += q; cap[c.id] -= q; won[c.id] += w3(c) / tot; } continue; }
-          let x = rng() * tot, win = cand[cand.length - 1]; for (const c of cand) { x -= w3(c); if (x <= 0) { win = c; break; } }
+          const cand = qualified.filter((c) => cap[c.id] >= lot * 0.5); if (!cand.length) break;
+          const maxS = Math.max(...cand.map((c) => sc[c.id]));
+          const w = (c) => Math.exp((sc[c.id] - maxS) / 0.045);
+          const tot = sum(cand.map(w)); if (!(tot > 0)) break;
+          if (forecast) { for (const c of cand) { const q = Math.min(cap[c.id], lot * w(c) / tot); market[p].seg[s].demand[c.id] += q; cap[c.id] -= q; won[c.id] += w(c) / tot; } continue; }
+          let x = rng() * tot, win = cand[cand.length - 1]; for (const c of cand) { x -= w(c); if (x <= 0) { win = c; break; } }
           const q = Math.min(cap[win.id], lot); market[p].seg[s].demand[win.id] += q; cap[win.id] -= q; won[win.id] += 1;
         }
         market[p].seg[s].lots = lots; market[p].seg[s].won = won;
@@ -1865,6 +2082,7 @@ function simulate(state, opts) {
       const dem = sg.demand[c.id] || 0, sold = Math.min(dem, left[c.id]);
       sg.sold[c.id] = sold; left[c.id] -= sold;
       R[c.id].tenderShort = (R[c.id].tenderShort || 0) + (dem - sold) * (sg.attr[c.id] ? sg.attr[c.id].price : 0) * 0.1 / 1000;
+      { const td = (R[c.id].tenderDem || 0) + dem, ts = (R[c.id].tenderShortU || 0) + (dem - sold); R[c.id].tenderDem = td; R[c.id].tenderShortU = ts; if (!forecast) c.lastTenderShortRatio = td > 0 ? ts / td : 0; } // репутация: доля недопоставок по тендерам
     }
     for (const c of offering) {
       const dc = market[p].seg.c.demand[c.id] || 0, db = market[p].seg.b.demand[c.id] || 0;
@@ -1874,9 +2092,9 @@ function simulate(state, opts) {
     for (const s of ['c', 'b']) {
       const g = market[p].seg[s];
       let unmet = 0; for (const c of offering) unmet += Math.max(0, (g.demand[c.id] || 0) - (g.sold[c.id] || 0));
-      const spill = unmet * 0.6, recv = offering.filter((c) => left[c.id] > 0.5), sA = sum(recv.map((c) => g.attr[c.id].A));
+      const spill = unmet * 0.6, recv = offering.filter((c) => left[c.id] > 0.5), sA = sum(recv.map((c) => g.attr[c.id].share)); // перераспределение неудовлетворённого спроса — пропорционально долям выбора
       let used = 0;
-      for (const c of recv) { const x = Math.min(left[c.id], spill * g.attr[c.id].A / sA); g.sold[c.id] += x; left[c.id] -= x; used += x; }
+      for (const c of recv) { const x = sA > 0 ? Math.min(left[c.id], spill * g.attr[c.id].share / sA) : 0; g.sold[c.id] += x; left[c.id] -= x; used += x; }
       g.unmet = unmet - used;
     }
     sg.unmet = sum(offering.map((c) => Math.max(0, (sg.demand[c.id] || 0) - (sg.sold[c.id] || 0))));
@@ -1894,7 +2112,14 @@ function simulate(state, opts) {
       const segC = market[p].seg.c, avgRel = segC && segC.Q > 0 && segC.avgP ? segC.avgP / pref : 1;
       const adsTot = sum(state.companies.filter((c) => c.products[p].unlocked).map((c) => sum(Object.values(promoSpend(state, c.decisions.prod[p], p)))));
       const x = clamp(Math.pow(avgRel, -B.bP) * (1 + B.bA * Math.log(1 + adsTot / (P.adRef * 3))), 0.5, 1.8);
-      bassStep(state.diff[p], p, x);
+      // темп замены: ниже надёжность и резкий прирост свойств — быстрее обновление парка
+      { const act = state.companies.filter((c) => c.products[p].unlocked);
+        const rel = act.length ? 1 - avg(act.map((c) => (R[c.id].q[p] ? R[c.id].q[p].breaks : P.breakBase))) : 0.95;
+        const avgProps = act.length ? avg(act.map((c) => avg(Object.values(c.products[p].props)))) : 5;
+        const prevProps = state.avgProps && state.avgProps[p] !== undefined ? state.avgProps[p] : avgProps;
+        const dProps = clamp((avgProps - prevProps) / Math.max(1, prevProps), -0.1, 0.3);
+        if (!forecast) state.avgProps = Object.assign(state.avgProps || {}, { [p]: avgProps });
+        bassStep(state.diff[p], p, x, clamp(1 + 6 * (0.95 - rel) + 2 * dProps, 0.5, 2)); }
     }
   }
   // ================= ФАЗА 3: финансовый результат =================
@@ -1909,11 +2134,16 @@ function simulate(state, opts) {
         const g = market[p].seg[s]; const u = Math.round(g.sold[c.id] || 0);
         const pr = g.attr[c.id] ? g.attr[c.id].price : 0;
         segSold[p][s] = u; segRev[p][s] = u * pr / 1000; units += u; rv += u * pr / 1000;
-        if (s === 'b') creditRev += u * pr / 1000;
-        if (s === 'c') creditRev += u * pr / 1000 * c.channels.dealer / Math.max(0.01, c.channels.dealer + c.channels.store + c.channels.online);
-        if (s === 'g') govRev += u * pr / 1000;
       }
-      units = Math.min(units, c.inv[p].units);
+      // выручка и дебиторка — только по фактически отгруженным единицам: округление по сегментам не должно завышать активы
+      const unitsRaw = units, kShip = unitsRaw > 0 ? Math.min(1, c.inv[p].units / unitsRaw) : 1;
+      if (kShip < 1) { units = c.inv[p].units; rv *= kShip; }
+      for (const s of SKEYS) {
+        const v = segRev[p][s] * kShip; segRev[p][s] = v; segSold[p][s] *= kShip;
+        if (s === 'b') creditRev += v;
+        if (s === 'c') creditRev += v * c.channels.dealer / Math.max(0.01, c.channels.dealer + c.channels.store + c.channels.online);
+        if (s === 'g') govRev += v;
+      }
       sold[p] = units; revBy[p] = rv; revenue += rv;
       cogs += units * c.inv[p].cost / 1000;
       c.inv[p].units -= units;
@@ -1932,7 +2162,7 @@ function simulate(state, opts) {
       const q = r.q[p] || { shipDef: 0, breaks: 0 };
       const svcF = (c.products[p].svc.own ? 0.85 : 1) * (c.products[p].svc.centersOwn ? 0.88 : 1);
       add(cost, 'warranty', units * (q.shipDef + q.breaks * Math.min(1, (+d.prod[p].warranty || 0) * 1.2)) * PRODUCTS[p].repair * m.inflIdx * svcF / 1000);
-      add(cost, 'storage', c.inv[p].units * PRODUCTS[p].storage * m.inflIdx * (d.wh.tpl ? 1.2 : 1) / 1000 + c.mr[p].units * PRODUCTS[p].storage * 0.4 * m.inflIdx * (d.purchase.scheme === 'interval' ? 0.7 : 1) / 1000);
+      add(cost, 'storage', c.inv[p].units * PRODUCTS[p].storage * m.inflIdx * (d.wh.tpl ? 1.2 : 1) / 1000 + c.mr[p].units * PRODUCTS[p].storage * 0.4 * m.inflIdx * (d.purchase.scheme === 'interval' ? 0.7 : 1) / 1000 + (c.wip && c.wip[p] ? c.wip[p].units * PRODUCTS[p].storage * 0.5 * m.inflIdx / 1000 : 0));
       // реклама
       const ad = sum(Object.values(promoSpend(state, d.prod[p], p)));
       add(cost, 'ads', ad); c.products[p].cumAds += ad;
@@ -1948,7 +2178,7 @@ function simulate(state, opts) {
     { const sh = clamp(+d.logistics.shapeSpend || 0, 0, 30); if (sh > 0) { add(cost, 'shipping', sh * m.inflIdx); c.shapeCum = (c.shapeCum || 0) + sh; } }
     // ---- склад: аренда, хранение, порча, кражи, пожар (по остаткам после продаж) ----
     { const ch = c.chars;
-    const whNeed = sum(PKEYS.map((p) => (c.inv[p].units + c.mr[p].units * 0.5) * PRODUCTS[p].whM2));
+    const whNeed = sum(PKEYS.map((p) => (c.inv[p].units + c.mr[p].units * 0.5 + (c.wip && c.wip[p] ? c.wip[p].units * 0.5 : 0)) * PRODUCTS[p].whM2));
     const sch = WH_SCHEMES[d.wh.scheme];
     const whScore = clamp(0.3 + M(mo, 'whTech') * 0.5 + M(mo, 'whIT') * 0.35 + M(mo, 'whClimate') * 0.15 + c.building.cond * 0.15, 0, 1.2);
     const whClass = whScore >= 0.9 ? 'A' : whScore >= 0.6 ? 'B' : 'C';
@@ -1969,9 +2199,10 @@ function simulate(state, opts) {
     add(cost, 'storageLoss', spoil + theft);
     // корректировка запасов на порчу и кражи (в натуре)
     const lossShare = invV > 0 ? (spoil + theft) / invV : 0;
-    for (const p of PKEYS) { c.inv[p].units *= 1 - lossShare; c.mr[p].units *= 1 - lossShare; r.avail[p] = Math.min(r.avail[p], c.inv[p].units); }
+    for (const p of PKEYS) { c.inv[p].units *= 1 - lossShare; c.mr[p].units *= 1 - lossShare; if (c.wip && c.wip[p]) c.wip[p].units *= 1 - lossShare; r.avail[p] = Math.min(r.avail[p], c.inv[p].units); }
     const fireP = clamp(0.03 * (1 + M(mo, 'fire')), 0.003, 0.05);
-    if (!forecast && rng() < fireP) { const loss = invValue(c) * 0.25; add(cost, 'storageLoss', loss); r.warn.push(`Пожар на складе: потеряно ${Math.round(loss)} млн ₽ запасов`); for (const p of PKEYS) { c.inv[p].units *= 0.75; c.mr[p].units *= 0.75; } }
+    if (forecast) add(cost, 'storageLoss', invValue(c) * 0.25 * fireP); // ожидаемые потери от пожара
+    else if (rng() < fireP) { const loss = invValue(c) * 0.25; add(cost, 'storageLoss', loss); r.warn.push(`Пожар на складе: потеряно ${Math.round(loss)} млн ₽ запасов`); for (const p of PKEYS) { c.inv[p].units *= 0.75; c.mr[p].units *= 0.75; if (c.wip && c.wip[p]) c.wip[p].units *= 0.75; } }
     r.theft = theft; r.spoil = spoil;
     }
     // скрытая реклама дилеров
@@ -2017,7 +2248,7 @@ function simulate(state, opts) {
       dpo.left--; if (dpo.left <= 0) depReturn += dpo.amount;
     }
     c.deposits = c.deposits.filter((x) => x.left > 0);
-    cf.depositsIn = depReturn; cf.depInterest = depCash;
+    cf.depositsIn = (cf.depositsIn || 0) + depReturn; cf.depInterest = depCash;
     const billInc = c.bills * (bankRate(state, c, 0, 'bill') + (d.finance.billsType === 'term' ? 0.012 : 0)) / 2; finInc += billInc; cf.billInc = billInc;
     // ценные бумаги: переоценка и купоны
     let secReval = 0, secCash = 0;
@@ -2128,9 +2359,28 @@ function simulate(state, opts) {
     const cashForDiv = c.cash + sum(Object.values(cf)) - 30;
     if (div > 0 && dv.form === 'cash' && cashForDiv < div) { r.warn.push('Не хватает денег на обещанные дивиденды — выплачено частично'); div = Math.max(0, cashForDiv); c.trust = clamp(c.trust - 0.08, 0.6, 1.2); }
     else if (promised > 0) c.trust = clamp(c.trust + 0.02, 0.6, 1.2);
-    if (dv.form === 'shares' && div > 0) { c.capital += div; c.shares *= 1 + div / Math.max(1, fairValue(state, c).fv); }
+    if (dv.form === 'shares' && div > 0) { c.capital += div; c.shares *= 1 + div / Math.max(1, fairValue(state, c, { np, ebit, revenue }).fv); }
     else cf.dividends = -div;
     c.lastDiv = div; c.divPaidTotal += div;
+    // обратный выкуп акций (Bonaimé & Kahle): до 15% капитализации за полугодие, не при просрочке и нарушении ковенантов
+    let buyback = Math.max(0, +d.dividends.buyback || 0);
+    if (buyback > 0) {
+      const mcapNow = Math.max(1, (c.mktPrice || fairValue(state, c).fv / c.shares) * c.shares), cap = mcapNow * 0.15;
+      if (c.distress || c.covenantBreach || c.bankrupt) { r.warn.push('Обратный выкуп не проведён: просроченная задолженность или нарушение ковенантов'); buyback = 0; }
+      else {
+        if (buyback > cap) { r.warn.push(`Обратный выкуп ограничен 15% капитализации (максимум ${Math.round(cap)} млн ₽)`); buyback = cap; }
+        const netAfter = equity(c) + np - toReserve, free = Math.max(0, netAfter - c.capital - c.reserveCap - toReserve);
+        if (buyback > free) { r.warn.push('Обратный выкуп ограничен: чистые активы не могут стать меньше уставного и резервного капитала'); buyback = free; }
+        const cashAvail = c.cash + sum(Object.values(cf)) - 30;
+        if (buyback > cashAvail) { r.warn.push('Не хватает денег на обратный выкуп — выкуплено частично'); buyback = Math.max(0, cashAvail); }
+      }
+      if (buyback > 0) {
+        const fvpsNow = fairValue(state, c).fv / c.shares, pxBuy = c.mktPrice * (1 + 0.35 * buyback / Math.max(1, mcapNow)), sh = buyback / Math.max(0.01, pxBuy);
+        c.shares = Math.max(1e-6, c.shares - sh); cf.buyback = -buyback; c.retained -= buyback; r.buyback = buyback;
+        if (pxBuy < fvpsNow) { for (const g of ['maj', 'min', 'mgmt']) c.holdersSat[g] = clamp(c.holdersSat[g] + 0.03, 0, 1); c.trust = clamp(c.trust + 0.01, 0.6, 1.2); } // выкуп ниже справедливой стоимости выгоден акционерам
+        r.notes.push(`Обратный выкуп: ${sh.toFixed(1)} млн акций по ${pxBuy.toFixed(2)} ₽ (−${Math.round(buyback)} млн ₽)`);
+      }
+    }
     if (!forecast && div > 0 && dv.form === 'cash') for (const o of stakeOwners(state, c)) state.divQueue[o.id] = (state.divQueue[o.id] || 0) + div * o.share;
     // реакция акционеров
     r.divForm = dv.form;
@@ -2146,12 +2396,12 @@ function simulate(state, opts) {
     if (c.cash < 0) {
       const lim = overdraftLimit(state, c), need = -c.cash; c.cash = 0;
       c.overdraft = Math.min(need, lim); const excess = need - c.overdraft;
-      if (excess > 0.5 && !c.restructured && !forecast && equity(c) + np > -0.5 * c.capital) { // разовая реструктуризация: просрочка переводится в кредит на 6 полугодий под повышенную ставку
+      if (excess > 0.01 && !c.restructured && !forecast && equity(c) + np > -0.5 * c.capital) { // разовая реструктуризация: просрочка переводится в кредит на 6 полугодий под повышенную ставку
         c.restructured = t; c.loans.push({ id: 'RS' + t + c.id, name: 'Реструктуризированный долг', principal: excess, rate: m.refi + 0.06, left: 6, pay: excess / 6, scheme: 'diff', bank: 0 });
         r.warn.push(`Банк реструктуризировал задолженность ${Math.round(excess)} млн ₽: кредит на 3 года под ${((m.refi + 0.06) * 100).toFixed(1)}%. Повторно реструктуризации не будет`);
-      } else if (excess > 0.5) { c.overdue = excess; r.warn.push(`Лимит овердрафта (${Math.round(lim)} млн ₽) исчерпан: ${Math.round(excess)} млн ₽ не оплачено вовремя — просроченная задолженность, пени ${Math.round(REAL.overduePenalty * 100)}% годовых, банки прекращают кредитование`); }
+      } else if (excess > 0.01) { c.overdue = excess; r.warn.push(`Лимит овердрафта (${Math.round(lim)} млн ₽) исчерпан: ${Math.round(excess)} млн ₽ не оплачено вовремя — просроченная задолженность, пени ${Math.round(REAL.overduePenalty * 100)}% годовых, банки прекращают кредитование`); }
     }
-    c.distress = c.overdue > 0 ? (c.distress || 0) + 1 : 0;
+    c.distress = c.overdue > 0.5 ? (c.distress || 0) + 1 : 0; // существенная просрочка — от 0,5 млн ₽
     if (!c.bankrupt && c.distress >= REAL.bankruptAfter && equity(c) + np < 0 && !forecast) { c.bankrupt = true; c.bankruptAt = t; r.warn.push('Арбитражный суд ввёл конкурсное производство: компания признана банкротом и прекращает деятельность'); }
     if (c.overdraft > 0) { c.odInterestDue = c.overdraft * bankRate(state, c, 0, 'od') / 2; r.warn.push(`Кассовый разрыв: автоматический овердрафт ${Math.round(c.overdraft)} млн ₽`); }
     c.reserveCap += toReserve;
@@ -2189,7 +2439,7 @@ function simulate(state, opts) {
   for (const c of state.companies) reports[c.id] = buildReport(state, c, R[c.id], market, totalRev[c.id] / totRev);
   // стоимость компаний для долей
   for (const c of state.companies) {
-    const prev = STAKE_PX[c.id] || 0, fv = fairValue(state, c);
+    const prev = STAKE_PX[c.id] || 0, fv = fairValue(state, c, reports[c.id]);
     marketPrice(state, c, reports[c.id], fv, forecast);
     STAKE_PX[c.id] = c.mktPrice;
     holdersReact(c, R[c.id], prev, STAKE_PX[c.id], fv.fv); reports[c.id].holdersSat = Object.assign({}, c.holdersSat);
@@ -2202,7 +2452,7 @@ function simulate(state, opts) {
 // реакция групп акционеров: рост цены акции, капитализация, дивиденды, выполнение обещаний (веса HOLDER_W, форма выплаты PAY_FORM)
 function holdersReact(c, r, prevPx, px, cap) {
   const up = clamp(0.55 + (prevPx > 0 ? px / prevPx - 1 : 0) * 2, 0, 1);
-  c.cap0 = c.cap0 || cap; const capS = clamp(0.55 + (cap / c.cap0 - 1) * 1.2, 0, 1);
+  c.cap0 = c.cap0 || cap || 1; const capS = clamp(0.55 + (cap / Math.max(1e-9, c.cap0) - 1) * 1.2, 0, 1);
   const divS = (r.div || 0) > 0 ? clamp(0.4 + 0.6 * r.div / Math.max(1, cap * 0.03), 0, 1) : (r.promised > 0 ? 0 : 0.45);
   const prom = r.promised > 0 ? clamp((r.div || 0) / r.promised, 0, 1) : 0.7;
   const surprise = clamp(((r.div || 0) - (r.divExpected || 0)) / Math.max(5, r.divExpected || 0), -0.5, 0.5); // неожиданное изменение дивидендов (Линтнер)
@@ -2226,7 +2476,7 @@ function bankruptDecisions(c, d) {
   for (const id in d.m) if (MEASURES[id] && MEASURES[id].kind === 'rec') d.m[id] = false;
   for (const k in d.sales) if (typeof d.sales[k] === 'boolean') d.sales[k] = false;
   for (const k in d.brand) d.brand[k] = false;
-  d.dividends.policy = 'zero'; d.ipo.go = false; d.ma.target = 'none'; d.stakes = {}; d.trade = {};
+  d.dividends.policy = 'zero'; d.dividends.buyback = 0; d.ipo.go = false; d.ma.target = 'none'; d.stakes = {}; d.trade = {};
   d.finance.stLoan = 0; d.finance.lt.amount = 0; d.finance.repayExtra = 0; d.premises.rentM2 = 0; d.wh.sopM2 = 0;
 }
 // лимит овердрафта: от выручки, кредитного рейтинга и залогов
@@ -2246,27 +2496,42 @@ function marketPrice(state, c, rep, fv, forecast) {
   if (!forecast) { c.mktPrice = Math.max(0.01, px); c.epsExp = eps + 0.5 * (eps - (c.lastEps === undefined ? eps : c.lastEps)); c.lastEps = eps; if (c.ipoDone) c.sharePrice = c.mktPrice; }
   rep.sharePrice = forecast ? px : c.mktPrice; rep.ind.sharePrice = rep.sharePrice; rep.surprise = surprise;
   rep.ind.mcap = rep.sharePrice * c.shares; rep.ind.pe = rep.np > 0 ? rep.ind.mcap / (rep.np * 2) : 0; rep.ind.ps = rep.revenue > 0 ? rep.ind.mcap / (rep.revenue * 2) : 0;
+  rep.ind.tsr = c.divPaidTotal + rep.ind.mcap; // TSR по актуальной капитализации
 }
 
-function fairValue(state, c) {
+// curRep — результат текущего периода (если передан, оценка строится по нему и прошлому полугодию, без лага)
+function fairValue(state, c, curRep = null) {
   const h = c.history;
+  const last = h.length ? h[h.length - 1] : null, prev = h.length > 1 ? h[h.length - 2] : null;
   const book = Math.max(0, equity(c));
-  const np1 = h.length ? h[h.length - 1].np : 50, np2 = h.length > 1 ? h[h.length - 2].np : np1;
+  const np1 = curRep ? curRep.np : (last ? last.np : 50), np2 = curRep ? (last ? last.np : np1) : (prev ? prev.np : np1);
   const annual = np1 + np2;
-  const analog = Math.max(0, annual * 8); // метод аналогов: P/E отрасли 8
-  // доходный метод: дисконтированный свободный денежный поток фирмы (FCFF) по WACC (CAPM + Хамада), модель Гордона для постпрогнозного периода
-  const e1 = h.length ? h[h.length - 1].ebit : 75, e2 = h.length > 1 ? h[h.length - 2].ebit : e1;
+  const e1 = curRep ? curRep.ebit : (last ? last.ebit : 75), e2 = curRep ? (last ? last.ebit : e1) : (prev ? prev.ebit : e1);
   const ebitA = e1 + e2;
-  const r1 = h.length ? h[h.length - 1].revenue : 936, r2 = h.length > 1 ? h[h.length - 2].revenue : r1;
-  const g = clamp(e2 > 0 ? (e1 - e2) / Math.abs(e2) : 0.04, -0.1, 0.2);
-  const k = costOfCapital(state, c), gT = MODEL.capm.gTerm, wacc = Math.max(k.wacc, gT + 0.04);
-  let ev = 0, fcff = 0;
-  for (let y = 1; y <= 5; y++) { const ebitY = ebitA * Math.pow(1 + g, y); const dNWC = 0.12 * (r1 + r2) * 2 * g * Math.pow(1 + g, y - 1); fcff = ebitY * (1 - TAXES.income) - dNWC; ev += fcff / Math.pow(1 + wacc, y); }
-  ev += Math.max(0, ebitA * Math.pow(1 + g, 5) * (1 - TAXES.income) * (1 + gT)) / (wacc - gT) / Math.pow(1 + wacc, 5);
+  const gInit = clamp(e2 > 0 ? (e1 - e2) / Math.abs(e2) : 0.04, -0.1, 0.2);
+  const k = costOfCapital(state, c), wacc = k.wacc, ke = k.ke;
+  // номинально-согласованный DCF (Damodaran): терминальный рост привязан к долгосрочной инфляции
+  const piExp = state.macro.piExp !== undefined && state.macro.piExp !== null ? state.macro.piExp : state.macro.infl;
+  const piLongAnn = Math.pow(1 + piExp, 2) - 1, gT = Math.min((1 + piLongAnn) * 1.015 - 1, wacc - 0.025);
+  const ic = Math.max(1, equity(c) + k.debt + (c.overdue || 0) - c.cash - c.bills);
+  const nopat0 = ebitA * (1 - TAXES.income), roicCur = clamp(nopat0 / ic, 0.03, 0.45);
+  let ev = 0, nopat = nopat0, fcff = 0;
+  for (let y = 1; y <= 5; y++) {
+    const g = gInit + (gT - gInit) * y / 5; // плавное затухание роста к терминальному
+    nopat *= 1 + g;
+    const reinv = clamp(g / Math.max(0.05, roicCur), -0.3, 0.85); // норма реинвестирования из роста и ROIC
+    fcff = nopat * (1 - reinv);
+    ev += fcff / Math.pow(1 + wacc, y);
+  }
+  const roicTerm = Math.max(wacc + 0.01, 0.5 * roicCur + 0.5 * wacc);
+  ev += Math.max(0, nopat * (1 + gT) * (1 - gT / roicTerm)) / (wacc - gT) / Math.pow(1 + wacc, 5);
+  // динамический мультипликатор P/E: payout × (1 + g) / (ke − g) в коридоре 3,5–16
+  const peDyn = clamp(MODEL.lintner.target * (1 + gT) / Math.max(0.035, ke - gT), 3.5, 16.0);
+  const analog = Math.max(0, annual * peDyn);
   const deferred = sum(PKEYS.map((p) => sum(c.lines[p].map((l) => Math.max(0, 0.75 - l.cond) * (l.cost || 0) * 0.6)))) + Math.max(0, 0.7 - c.building.cond) * c.building.cost * 0.5; // отложенный ремонт
   const netDebt = k.debt + (c.overdue || 0) + (c.taxPayable || 0) - c.cash - c.bills - sum(c.deposits.map((x) => x.amount)) + deferred;
   const dcf = Math.max(0, ev - netDebt);
-  return { book, analog, dcf, ev, wacc, fv: Math.max(0.7 * book, 0.25 * book + 0.3 * analog + 0.45 * dcf) }; // нижняя граница — ликвидационная оценка 70% капитала
+  return { book, analog, dcf, ev, wacc, ke, gT, roicCur, peDyn, fv: Math.max(0.7 * book, 0.25 * book + 0.3 * analog + 0.45 * dcf) }; // нижняя граница — ликвидационная оценка 70% капитала
 }
 
 function advance(state) {
@@ -2323,7 +2588,7 @@ function balanceSheet(c) {
   return {
     equip: equipNet(c), building: c.building.net, constr: constrValue(c), goodwill: c.goodwill, stakes: stakesValue(c),
     depLong: sum(c.deposits.filter((x) => x.left > 2).map((x) => x.amount)),
-    fg: fgValue(c), mr: sum(PKEYS.map((p) => c.mr[p].units * c.mr[p].cost / 1000)),
+    fg: fgValue(c), mr: sum(PKEYS.map((p) => c.mr[p].units * c.mr[p].cost / 1000)), wip: sum(PKEYS.map((p) => wipValue(c, p))),
     arN: c.ar.n, arP: c.ar.p, arS: c.ar.s, arX: c.ar.x, receivables: arTotal(c),
     depShort: sum(c.deposits.filter((x) => x.left <= 2).map((x) => x.amount)), bills: c.bills, secBlue, secSecond, cash: c.cash,
     capital: c.capital, reserve: c.reserveCap, retained: c.retained,
@@ -2342,7 +2607,7 @@ function buildReport(state, c, r, market, shareRev) {
   // ---- ликвидность A1–A4 / П1–П4 ----
   const A1 = b.cash + b.bills + b.secBlue;
   const A2 = b.arN + b.depShort + b.secSecond;
-  const A3 = b.fg + b.mr + b.arP + b.arS + b.arX;
+  const A3 = b.fg + b.mr + b.wip + b.arP + b.arS + b.arX;
   const A4 = b.equip + b.building + b.constr + b.goodwill + b.stakes + b.depLong;
   const P1 = b.payables + b.overdraft + b.overdue + b.taxPayable;
   const P2 = b.stLoan + b.ltCurrent;
@@ -2352,8 +2617,9 @@ function buildReport(state, c, r, market, shareRev) {
   // ---- денежные потоки ----
   const cfv = Object.values(r.cf);
   const pos = sum(cfv.filter((x) => x > 0)), neg = -sum(cfv.filter((x) => x < 0));
-  const opCF = (r.cf.collect || 0) + (r.cf.sales || 0) + (r.cf.payPrev || 0) + (r.cf.materials || 0) + (r.cf.energy || 0) + (r.cf.opCosts || 0) + (r.cf.tax || 0) + (r.cf.interest || 0) + (r.cf.odInt || 0) + (r.cf.lease || 0) + (r.cf.advances || 0);
-  const invCF = (r.cf.capex || 0) + (r.cf.capexReplace || 0) + (r.cf.capexTech || 0) + (r.cf.capexBuild || 0) + (r.cf.assetSale || 0) + (r.cf.ma || 0) + (r.cf.stakes || 0) + (r.cf.trade || 0) + (r.cf.depositsOut || 0) + (r.cf.depositsIn || 0) + (r.cf.depInterest || 0) + (r.cf.bills || 0) + (r.cf.billInc || 0) + (r.cf.secIncome || 0);
+  const maCash = (r.cf.ma || 0) + (r.cf.maShares || 0); // безденежное слияние за акции — не отток
+  const opCF = (r.cf.collect || 0) + (r.cf.sales || 0) + (r.cf.payPrev || 0) + (r.cf.materials || 0) + (r.cf.energy || 0) + (r.cf.opCosts || 0) + (r.cf.tax || 0) + (r.cf.interest || 0) + (r.cf.odInt || 0) + (r.cf.lease || 0) + (r.cf.advances || 0) + (r.cf.legal || 0) + (r.cf.wip || 0);
+  const invCF = (r.cf.capex || 0) + (r.cf.capexReplace || 0) + (r.cf.capexTech || 0) + (r.cf.capexBuild || 0) + (r.cf.assetSale || 0) + maCash + (r.cf.stakes || 0) + (r.cf.trade || 0) + (r.cf.depositsOut || 0) + (r.cf.depositsIn || 0) + (r.cf.depInterest || 0) + (r.cf.bills || 0) + (r.cf.billInc || 0) + (r.cf.secIncome || 0) + (r.cf.stakeDiv || 0);
   const finCF = sum(cfv) - opCF - invCF;
   // ---- затраты: переменные/постоянные ----
   const varCost = r.cogs - sum(PKEYS.map((p) => (r.prod[p] ? r.prod[p].laborShare * (r.sold[p] / Math.max(1, r.prod[p].good)) : 0))) + (r.cost.shipping || 0) + (r.cost.warranty || 0) + (r.cost.transLoss || 0) + (r.cost.royalty || 0) + (r.cost.discounts || 0);
@@ -2370,7 +2636,7 @@ function buildReport(state, c, r, market, shareRev) {
   const avgRate = debtTot > 0 ? (sum(c.loans.map((l) => l.principal * l.rate)) + c.stLoan * (c.stRate || 0)) / debtTot : state.macro.refi;
   const coc = costOfCapital(state, c); const ke = coc.ke; const wacc = coc.wacc; // CAPM + Хамада
   const roa = avgA > 0 ? r.np * 2 / avgA * 100 : 0;
-  const fv = fairValue(state, c);
+  const fv = fairValue(state, c, r);
   let sharePrice = c.sharePrice;
   if (c.ipoDone) sharePrice = fv.fv / c.shares * DIV_POL[c.divPolicy].sent * c.trust * (0.92 + 0.16 * ((t * 7 + c.id.length) % 10) / 10);
   const mcap = c.ipoDone ? sharePrice * c.shares : fv.fv;
@@ -2380,7 +2646,7 @@ function buildReport(state, c, r, market, shareRev) {
     opCF, invCF, finCF, posCF: pos, negCF: neg, netCF: pos - neg,
     ros: r.revenue > 0 ? r.ebit / r.revenue * 100 : 0, rbt: r.revenue > 0 ? r.ebt / r.revenue * 100 : 0, rnp: r.revenue > 0 ? r.np / r.revenue * 100 : 0,
     roa, roe: avgE > 0 ? r.np * 2 / avgE * 100 : 0, gpm: r.revenue > 0 ? r.gross / r.revenue * 100 : 0,
-    roic: (eq + ltDebt) > 0 ? r.np * 2 / (eq + ltDebt) * 100 : 0, sgr: avgE > 0 ? (r.np - r.div) * 2 / avgE * 100 : 0,
+    sgr: avgE > 0 ? (r.np - r.div) * 2 / avgE * 100 : 0,
     wacc: wacc * 100, ebitda: r.ebit + (r.cost.depreciation || 0) + (r.cost.goodwill || 0),
     assetTurn: avgA > 0 ? r.revenue * 2 / avgA : 0, curTurn: (A1 + A2 + A3) > 0 ? r.revenue * 2 / (A1 + A2 + A3) : 0,
     fixTurn: (b.equip + b.building) > 0 ? r.revenue * 2 / (b.equip + b.building) : 0, eqTurn: eq > 0 ? r.revenue * 2 / eq : 0,
@@ -2406,8 +2672,19 @@ function buildReport(state, c, r, market, shareRev) {
   // Z'-счёт Альтмана для частных компаний (Altman, 1983/2000): зоны > 2,9 — безопасная, 1,23–2,9 — серая, < 1,23 — риск банкротства
   { const X1 = ta > 0 ? ((A1 + A2 + A3) - cl) / ta : 0, X2 = ta > 0 ? (b.retained + b.reserve) / ta : 0, X3 = ta > 0 ? r.ebit * 2 / ta : 0, X4 = tl > 0 ? Math.max(0, eq) / tl : 9.99, X5 = ta > 0 ? r.revenue * 2 / ta : 0;
     ind.z = 0.717 * X1 + 0.847 * X2 + 3.107 * X3 + 0.42 * Math.min(X4, 10) + 0.998 * X5;
-    ind.pd = 1 / (1 + Math.exp(2.2 * (ind.z - 1.6))); // ориентировочная вероятность дефолта (логистическое отображение Z')
-    ind.beta = coc.bL; ind.ke = ke * 100; c.pd = ind.pd; }
+    const pdAltman = 1 / (1 + Math.exp(2.2 * (ind.z - 1.6))); // вероятность дефолта по Z′
+    // гибридный риск дефолта: naive Merton DTD (Bharath & Shumway) + Z′
+    const E_m = Math.max(1, (c.mktPrice || fv.fv / c.shares) * c.shares), F = Math.max(1, b.stLoan + b.overdraft + b.overdue + 0.5 * b.ltLoans);
+    const sigE = clamp(0.28 + 0.15 * Math.min(ind.de, 3), 0.25, 0.85), sigD = 0.05 + 0.25 * sigE, V = E_m + F, sigV = (E_m / V) * sigE + (F / V) * sigD;
+    const dd = (Math.log(V / F) + (0.08 - 0.5 * sigV * sigV)) / sigV, pdMerton = normCDF(-dd);
+    const pdTTC = clamp(0.55 * pdMerton + 0.45 * pdAltman, 0.001, 0.85);
+    // процикличные PD и LGD по Фраю — Джейкобсу (однофакторная модель Васичека, ρ = 0,15)
+    const zM = m.zMacro || 0, pdPiT = normCDF((normInv(pdTTC) - Math.sqrt(0.15) * zM) / Math.sqrt(0.85));
+    const elTTC = clamp(pdTTC * 0.45, 1e-6, pdTTC * 0.999), kFJ = (normInv(pdTTC) - normInv(elTTC)) / Math.sqrt(0.85);
+    const lgdFJ = clamp(normCDF(normInv(pdPiT) - kFJ) / Math.max(1e-5, pdPiT), 0.10, 0.90);
+    ind.zMacro = zM; ind.pdAltman = pdAltman; ind.pdMerton = pdMerton; ind.dd = dd; ind.pdTTC = pdTTC; ind.pdPiT = pdPiT; ind.lgdFJ = lgdFJ; ind.pd = pdTTC;
+    ind.beta = coc.bL; ind.betaD = coc.bD; ind.ke = ke * 100; ind.erp = coc.erp * 100; ind.rfLong = coc.rfLong * 100; ind.hurdle = (c.hurdleRate || 0) * 100; ind.hurdleWedge = (c.hurdleWedge || 0) * 100;
+    c.pd = pdTTC; c.pdPiT = pdPiT; c.lgdFJ = lgdFJ; }
   { // реальные показатели: экономическая прибыль, свободный денежный поток, ковенанты
     const ebitdaA = ind.ebitda * 2, nd = debtTot + b.overdue - b.cash - b.bills - b.depShort;
     const intA = ((r.cost.interest || 0)) * 2;
@@ -2415,9 +2692,10 @@ function buildReport(state, c, r, market, shareRev) {
     ind.cover = intA > 0 ? r.ebit * 2 / intA : 99;
     const ic = Math.max(1, eq + debtTot + b.overdue - b.cash - b.bills);
     ind.ic = ic; ind.roicReal = r.ebit * (1 - TAXES.income) * 2 / ic * 100;
+    ind.roic = ind.roicReal; // единый корректный ROIC: NOPAT / инвестированный капитал
     ind.ep = r.ebit * (1 - TAXES.income) - coc.wacc / 2 * ic; // экономическая прибыль за полугодие
     ind.roicSpread = ind.roicReal - coc.wacc * 100;
-    ind.fcf = opCF + (r.cf.capex || 0) + (r.cf.capexReplace || 0) + (r.cf.capexTech || 0) + (r.cf.capexBuild || 0) + (r.cf.assetSale || 0) + (r.cf.ma || 0);
+    ind.fcf = opCF + (r.cf.capex || 0) + (r.cf.capexReplace || 0) + (r.cf.capexTech || 0) + (r.cf.capexBuild || 0) + (r.cf.assetSale || 0) + maCash;
     // ковенанты проверяются по скользящему году (два последних полугодия); первое нарушение — вейвер банка (+2 п.п. к ставке), повторное подряд — запрет новых кредитов
     const prevE = c.history.length ? c.history[c.history.length - 1].ind.ebitda : ind.ebitda, ebitdaTTM = ind.ebitda + prevE;
     const prevI = c.history.length ? (c.history[c.history.length - 1].cost.interest || 0) : (r.cost.interest || 0), intTTM = (r.cost.interest || 0) + prevI;
@@ -2438,7 +2716,7 @@ function buildReport(state, c, r, market, shareRev) {
     sold: r.sold, revBy: r.revBy, segSold: r.segSold, segRev: r.segRev, prod: deep(r.prod), q: deep(r.q), qc: r.qc,
     staff: deep(r.staffInfo), need: r.need, staffRatio: r.staffRatio, engRatio: r.engRatio, mgrRatio: r.mgrRatio, chars: deep(c.chars), loMgr: c.loMgr,
     notes: r.notes, warn: r.warn, finInc: r.finInc, marketShareRev: shareRev, price: {}, share: {}, research: {}, ipoRaised: r.ipoRaised,
-    inv: deep(c.inv), mr: deep(c.mr), wh: r.wh, area: r.area, accidents: r.accidents, conflicts: r.conflicts, theft: r.theft, spoil: r.spoil,
+    inv: deep(c.inv), mr: deep(c.mr), wip: deep(c.wip || {}), wh: r.wh, area: r.area, accidents: r.accidents, conflicts: r.conflicts, theft: r.theft, spoil: r.spoil,
     sharePrice, fv, channels: deep(c.channels), aw: Object.fromEntries(PKEYS.map((p) => [p, c.products[p].aw])), loy: Object.fromEntries(PKEYS.map((p) => [p, c.products[p].loy])),
     sat: Object.fromEntries(PKEYS.map((p) => [p, c.products[p].sat])), payDays: r.payDays, penalties: r.cost.penalties || 0, tenderWon: r.tenderWon || {}, arProm: Object.assign({}, c.arProm || {}), stakeDivInc: r.stakeDivInc || 0,
   };
@@ -2465,7 +2743,7 @@ function creditScoreOf(state, c, rep) {
   const biz = { exp: c.staff.mgr.q, eff: clamp(1 - (place - 1) / Math.max(1, state.companies.length - 1), 0, 1), brand: avg(PKEYS.filter((p) => c.products[p].unlocked).map((p) => c.products[p].aw)) * 2,
     market: clamp(rep.marketShareRev * 4, 0, 1), div: clamp(PKEYS.filter((p) => rep.sold[p] > 0).length / 3, 0, 1) };
   let f = 0, bz = 0; for (const k in fin) f += fin[k] * CREDIT_FIN[k][1]; for (const k in biz) bz += clamp(biz[k], 0, 1) * CREDIT_BIZ[k][1];
-  let s = 100 * (0.65 * f + 0.35 * bz) - (c.overdraft > 0 ? 10 : 0) - (c.overdue > 0 ? 25 : 0) - (c.covenantBreach ? 8 : 0) - (c.bankrupt ? 60 : 0) + (c.deputies.cfo ? 5 : 0);
+  let s = 100 * (0.65 * f + 0.35 * bz) - (c.overdraft > 0 ? 10 : 0) - (c.overdue > 0.5 ? 25 : 0) - (c.covenantBreach ? 8 : 0) - (c.bankrupt ? 60 : 0) + (c.deputies.cfo ? 5 : 0);
   c.creditParts = { fin, biz, f: f * 100, b: bz * 100 };
   return clamp(Math.round(s), 0, 100);
 }
@@ -2722,7 +3000,7 @@ function aiBasic(state, c) {
   d.finance.collateral = { rOwner: true, build: true, equip: true };
   if (P.quality >= 1 && !c.own.arRules) d.m.arRules = true;
   if (c.ar.x > 5) d.finance.arSell = { p: false, s: false, x: true };
-  d.dividends.policy = P.div; d.dividends.pct = 0.25; d.dividends.reinvest = 0.85;
+  d.dividends.policy = P.div; d.dividends.pct = 0.25; d.dividends.reinvest = 0.85; d.dividends.buyback = 0;
   const ctl = controllerOf(state, c); // под контролем владельца контрольного пакета: выплата 50% ЧП деньгами
   if (ctl) { d.dividends.policy = 'fixedPct'; d.dividends.pct = 0.5; d.dividends.form = 'cash'; d.ma.target = 'none'; }
   if (P.ipo && !c.ipoDone && !blockerOf(state, c) && t === state.maxPeriods - 3) d.ipo = { go: true, bank: 1, contract: 'best', roadshow: 2, share: 0.2, pMin: 0, pMax: 0, month: 10, extra: 0 };
@@ -2899,6 +3177,12 @@ function aiSmart(state, c, lvl) {
   const tries = hard ? cuts.length : 2;
   for (let i = 0; i < tries && f.overdraft > odl * (hard ? T.guard : 0.9); i++) { cuts[i](); f = aiForecast(state, c); }
   if (f.cash > 350 && f.overdraft <= 0) d.finance.repayExtra = Math.round(f.cash - 250);
+  // обратный выкуп: при избытке денег и недооценке акций (после IPO) — покупаем свои акции
+  d.dividends.buyback = 0;
+  if (c.ipoDone && !lean && f.cash > 300 && (f.overdraft || 0) <= 0 && !c.covenantBreach && f.fv && f.fv.fv) {
+    const mcap = Math.max(1, (c.mktPrice || 0) * c.shares), fvps = f.fv.fv / c.shares;
+    if (c.mktPrice > 0 && c.mktPrice < fvps * 0.95) d.dividends.buyback = Math.round(Math.min(f.cash - 200, mcap * 0.1));
+  }
 };
 
 /* ===== v7 — i18n: RU/EN ===== */
@@ -3129,7 +3413,20 @@ const GLOSSARY = {
   learning: ['Кривая опыта', 'Experience curve', 'Каждое удвоение накопленного выпуска снижает трудоёмкость на 3–15% в зависимости от продукта.', 'Every doubling of cumulative output cuts labour intensity by 3–15% depending on the product.', 'prod'],
   unitcost: ['Себестоимость единицы', 'Unit cost', 'Полные затраты на одну единицу продукции: сырьё, доставка, энергия, утилизация, оплата труда рабочих.', 'Full cost per unit: materials, delivery, energy, disposal and worker wages.', 'prod'],
   downtime: ['Простои', 'Downtime', 'Время, когда линии не работают из-за поломок, происшествий или нехватки людей. Страховой запас НП снижает простои.', 'Time when lines are idle due to breakdowns, accidents or understaffing. WIP safety stock reduces downtime.', 'prod'],
-  safetystock: ['Страховой запас', 'Safety stock', 'Дополнительный запас на случай сбоев: сырьё — от срывов поставок, готовая продукция — от остановок производства. Расчёт: z·σ·√L.', 'Extra inventory for disruptions: materials protect against delivery failures, finished goods against production stops. Formula: z·σ·√L.', 'prod'],
+  safetystock: ['Страховой запас', 'Safety stock', 'Дополнительный запас на случай сбоев: сырьё — от срывов поставок, готовая продукция — от остановок производства. Расчёт учитывает автокорреляцию продаж и разброс срока поставки: SS = z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²).', 'Extra inventory for disruptions: materials protect against delivery failures, finished goods against production stops. The formula accounts for sales autocorrelation and lead-time spread: SS = z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²).', 'prod'],
+  mixlogit: ['Mixed Logit', 'Mixed logit', 'Модель выбора покупателей с тремя латентными классами: бюджетный, средний и премиальный. По-разному реагируют на цену, качество и бренд, поэтому дешёвый конкурент сильнее бьёт по бюджетным игрокам, а доля покупателей «вне рынка» зависит от набора предложений.', 'A choice model with three latent consumer classes: budget, mid and premium. They react differently to price, quality and brand, so a cheap rival hurts budget players more and the out-of-market share depends on the set of offers.', 'mkt'],
+  nkpc: ['Inv-L NKPC', 'Inv-L NKPC', 'Нелинейная кривая Филлипса: когда перегрев спроса превышает порог, инфляция ускоряется сильнее, а ожидания реагируют на отклонение от цели по пороговому правилу.', 'Non-linear Phillips curve: once demand overheating passes a threshold, inflation accelerates faster and expectations follow the target deviation through a threshold rule.', 'fin'],
+  ebp: ['Избыточная премия облигаций (EBP)', 'Excess bond premium (EBP)', 'Надбавка к безрисковой ставке за риск облигаций: растёт в рецессию и при волатильности рынка, повышая ставки для компаний.', 'A premium over the risk-free rate for bond risk: it rises in recessions and with market volatility, pushing up corporate borrowing rates.', 'fin'],
+  forgetting: ['Организационное забывание', 'Organizational forgetting', 'Накопленный опыт не бесконечен: он амортизируется, текучесть персонала ускоряет забывание, а стандартизация и документирование защищают его (Benkard).', 'Accumulated experience is not infinite: it depreciates, staff turnover speeds up forgetting, and standardisation and documentation protect it (Benkard).', 'prod'],
+  wms: ['Индекс структурированного менеджмента (WMS)', 'Structured management index (WMS)', 'Шкала 1–5 по четырём столпам: операции и качество, учёт и ИТ, цели и планирование, персонал. Даёт до +12% к выработке и до −20% к браку; уход руководителей без кадрового резерва разрушает до 35% накопленного.', 'A 1–5 scale across four pillars: operations and quality, monitoring and IT, targets and planning, and people. It adds up to +12% to productivity and up to −20% to defects; managers leaving without a talent pool destroy up to 35% of the accumulated gain.', 'hr'],
+  effwage: ['Зарплаты эффективности', 'Efficiency wages', 'Оклад выше рыночного повышает выработку и снижает текучесть; отставание оклада от рынка при инфляции усиливает увольнения.', 'Paying above the market raises productivity and lowers turnover; lagging behind the market during inflation increases quits.', 'hr'],
+  mezzell: ['Формула Майлза — Эззелла', 'Miles–Ezzell formula', 'Рычаговая бета с поправкой на бету долга и налоговый щит; основа расчёта WACC для оценки бизнеса.', 'Levered beta adjusted for debt beta and the tax shield; the basis for the WACC used in business valuation.', 'fin'],
+  betad: ['Бета долга', 'Debt beta', 'Чувствительность стоимости долга к рынку: растёт с вероятностью дефолта и спредом компании к ключевой ставке.', 'Sensitivity of debt cost to the market: it rises with default probability and the company’s spread over the key rate.', 'fin'],
+  hurdle: ['Барьерная ставка', 'Hurdle rate', 'Минимальная доходность проекта: WACC плюс корпоративный клин. Меняется плавно (80/20), а не вслед за рынком.', 'The minimum project return: WACC plus a corporate wedge. It moves gradually (80/20) rather than tracking the market.', 'fin'],
+  merton: ['Расстояние до дефолта (DTD)', 'Distance to default (DTD)', 'Модель Мертона: насколько стоимость активов превышает долг с учётом волатильности; из DTD получают вероятность дефолта.', 'Merton model: how far the company’s asset value exceeds its debt given volatility; DTD yields the probability of default.', 'fin'],
+  lgd: ['LGD (Фрай — Джейкобс)', 'LGD (Frye–Jacobs)', 'Потери банка при дефолте: растут в рецессию и снижаются при хорошем залоге.', 'Bank loss given default: it rises in recessions and falls with good collateral.', 'fin'],
+  buyback: ['Обратный выкуп акций', 'Share buyback', 'Компания выкупает свои акции: число акций и нераспределённая прибыль уменьшаются, деньги тратятся; выкуп ниже справедливой стоимости повышает доверие акционеров.', 'The company buys back its own shares: the share count and retained earnings fall while cash is spent; buying below fair value raises shareholder trust.', 'strat'],
+  tender2: ['Скоринговый аукцион', 'Scoring auction', 'Госзакупки: балл участника складывается из цены, качества, доступа к госзаказчикам и репутации по прошлым недопоставкам; лоты разыгрываются по вероятностям, к торгам допускаются только компании с качеством не ниже порога.', 'Public procurement: a bidder’s score combines price, quality, access to government customers and reputation for past shortfalls; lots are allocated by probability and only companies above the quality threshold are admitted.', 'mkt'],
   wip: ['НЗП', 'WIP', 'Незавершённое производство: запас полуфабрикатов между операциями.', 'Work in progress: the buffer of semi-finished items between operations.', 'prod'],
   wear: ['Износ', 'Wear', 'Состояние оборудования ухудшается с выпуском. При износе растут поломки, брак и простои.', 'Equipment condition deteriorates with output. Wear raises breakdowns, defects and downtime.', 'prod'],
   defect: ['Брак', 'Defects', 'Доля дефектных изделий. Часть выявляется входным и межоперационным контролем, остальное доходит до покупателя и бьёт по удовлетворённости.', 'Share of defective items. Part is caught by incoming and in-process inspection; the rest reaches customers and hurts satisfaction.', 'prod'],
@@ -3705,7 +4002,7 @@ function toast(msg) { let w = $('.toast-wrap'); if (!w) { w = document.createEle
 function saveLocal() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* нет доступа к хранилищу */ } }
 function loadLocal() { try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 function exportSave() { const b = new Blob([JSON.stringify(S)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oborot-${me().name.replace(/\s+/g, '_')}-p${S.period}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(t('Сохранение выгружено в файл', 'Save exported to a file')); }
-function importSave(f) { const fr = new FileReader(); fr.onload = () => { try { const st = JSON.parse(fr.result); if (!st.companies || st.version !== 6) throw 0; S = st; restoreGlobals(); if (!S.snap) snapDecisions(); saveLocal(); runForecast(); VIEW = isOver() ? 'final' : 'overview'; render(); toast(t('Игра загружена', 'Game loaded')); } catch (e) { alert(t('Не удалось прочитать файл сохранения (нужно сохранение версии 6)', 'Could not read the save file (a version 6 save is required)')); } }; fr.readAsText(f); }
+function importSave(f) { const fr = new FileReader(); fr.onload = () => { try { const st = JSON.parse(fr.result); if (!st.companies || (st.version !== 6 && st.version !== 7)) throw 0; S = st.version === 6 ? migrateState(st) : st; restoreGlobals(); if (!S.snap) snapDecisions(); saveLocal(); runForecast(); VIEW = isOver() ? 'final' : 'overview'; render(); toast(t('Игра загружена', 'Game loaded')); } catch (e) { alert(t('Не удалось прочитать файл сохранения (нужно сохранение версии 6 или 7)', 'Could not read the save file (a version 6 or 7 save is required)')); } }; fr.readAsText(f); }
 function restoreGlobals() { SEC_PX = S.secPx; STAKE_PX = {}; for (const c of S.companies) { const L = c.lastRep; STAKE_PX[c.id] = c.ipoDone ? c.sharePrice : (L && L.fv ? L.fv.fv / c.shares : 10); } S.rating = S.rating || null; }
 
 /* ---------- новая игра ---------- */
@@ -3922,7 +4219,7 @@ function boot() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json'; inp.id = 'importFile'; inp.style.display = 'none';
   inp.onchange = () => { if (inp.files[0]) importSave(inp.files[0]); inp.value = ''; }; document.body.appendChild(inp);
   const saved = loadLocal();
-  if (saved && saved.companies && saved.version === 6) { S = saved; restoreGlobals(); if (!S.snap) snapDecisions(); if (!isOver()) runForecast(); VIEW = isOver() ? 'final' : 'overview'; render(); }
+  if (saved && saved.companies && (saved.version === 6 || saved.version === 7)) { S = saved.version === 6 ? migrateState(saved) : saved; restoreGlobals(); if (!S.snap) snapDecisions(); if (!isOver()) runForecast(); VIEW = isOver() ? 'final' : 'overview'; render(); }
   else newGameDialog();
 }
 document.addEventListener('DOMContentLoaded', boot);
@@ -5044,10 +5341,19 @@ views.rnd = () => {
     return `<div class="grid g2"><div>${typeCard}</div><div>${actCard}</div></div>`;
   };
 
+  const wmsCard = (c) => {
+    const w = c.wms || { ops: 0.4, mon: 0.4, tgt: 0.4, ppl: 0.4 }, idx = avg(Object.values(w));
+    const names = { ops: t('Операции и качество', 'Operations and quality'), mon: t('Учёт, ИТ и аудит', 'Monitoring, IT and audit'), tgt: t('Цели, оценка и планирование', 'Targets, appraisal and planning'), ppl: t('Персонал: обучение и мотивация', 'People: training and incentives') };
+    const row = (k) => `<div class="kv"><span>${names[k]}</span><b>${fmt(1 + 4 * w[k], 1)} / 5 ${meter(clamp((w[k] - 0.4) / 0.6, 0, 1), { tone: w[k] >= 0.7 ? 'good' : w[k] < 0.45 ? 'warn' : '' })}</b></div>`;
+    return card(t('Индекс структурированного менеджмента (WMS)', 'Structured management index (WMS)'),
+      `<div class="grid g2">${Object.keys(names).map(row).join('')}</div>` + kv(t('Сводный индекс', 'Aggregate index'), fmt(1 + 4 * idx, 1) + ' / 5')
+      + `<p class="hint mt">${t('WMS измеряется по шкале 1–5 (Scur, Sadun, Van Reenen & Bloom). Растёт от управленческих мер: контроля качества и техкарт, учёта и ИТ, оценки и планирования, обучения и премий. Даёт до +12% к выработке и до −20% к браку; уход руководителей без кадрового резерва разрушает до 35% накопленного.', 'WMS is measured on a 1–5 scale (Scur, Sadun, Van Reenen & Bloom). It grows with management practices: quality control and work instructions, monitoring and IT, appraisal and planning, training and bonuses. It adds up to +12% to productivity and up to −20% to defects; managers leaving without a talent pool destroy up to 35% of the accumulated gain.')}</p>`,
+      { sub: t('Структурированный менеджмент — измеримая часть производительности.', 'Structured management is a measurable part of productivity.') });
+  };
   views.staff = () => {
     const c = me(), d = D(), sub = subOf('hr', 'res');
     const fr = FC ? FC.rep : null;
-    let html = CSS + '<div class="hr-v">' + pageHead('staff') + tabsBar('hr');
+    let html = CSS + '<div class="hr-v">' + pageHead('staff') + tabsBar('hr') + wmsCard(c);
     if (sub === 'res') html += resTab(c, d, fr);
     else if (sub === 'hire') html += hireTab(c, d, fr);
     else if (sub === 'motiv') html += motivTab(c);
@@ -5230,20 +5536,27 @@ views.stock = () => {
     <td>${num(`prod.${p}.safety.wip`, { pct: true, min: 0, max: 10, label: t('Страховой запас НЗП, %', 'Safety stock of WIP, %') })}</td>
   </tr>`).join('');
 
-  /* рекомендуемый страховой запас ГП по формуле z·σ·√L */
-  const h4 = c.history.slice(-4);
+  /* рекомендуемый страховой запас ГП: z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²) — автокорреляция спроса и разброс срока поставки */
+  const h4 = c.history.slice(-6);
+  const supW = supplierMix(d);
+  let failP = 0;
+  for (const k in supW) { const ct = CONTRACTS[c.contracts[k].type]; failP += supW[k] * SUPPLIERS[k].fail * ct.fail * (1 - 0.4 * c.partners[k]) * (d.purchase.scheme === 'interval' ? 1.3 : 1); }
+  const sigmaL = 0.25 * Math.sqrt(clamp(failP, 0, 1) * (1 - clamp(failP, 0, 1)));
   const recRows = unlocked.map((p) => {
     if (h4.length < 2) return null;
     const xs = h4.map((x) => (x.sold && x.sold[p]) || 0);
     const mu = avg(xs), sd = Math.sqrt(avg(xs.map((v) => (v - mu) * (v - mu))));
-    const ss = MODEL.ss.z * sd * Math.sqrt(MODEL.ss.lead);
-    return { p, mu, sd, ss };
+    let rho = 0.45; // по умолчанию; выборочная автокорреляция — при 4 и более периодах
+    if (xs.length >= 4) { let num = 0, den = 0; for (let i = 1; i < xs.length; i++) num += (xs[i] - mu) * (xs[i - 1] - mu); for (let i = 0; i < xs.length; i++) den += (xs[i] - mu) * (xs[i] - mu); rho = den > 0 ? clamp(num / den, 0, 0.75) : 0; }
+    const varDemand = MODEL.ss.lead * sd * sd * (1 + rho) / (1 - rho), varSupply = mu * mu * sigmaL * sigmaL;
+    const ss = MODEL.ss.z * Math.sqrt(varDemand + varSupply), ssPlain = MODEL.ss.z * Math.sqrt(MODEL.ss.lead * sd * sd);
+    return { p, mu, sd, rho, sigmaL, ss, arShare: ss > 0 ? clamp(1 - ssPlain / ss, 0, 1) : 0, failShare: varDemand + varSupply > 0 ? clamp(varSupply / (varDemand + varSupply), 0, 1) : 0 };
   }).filter(Boolean);
   const recTable = recRows.length
-    ? tbl([t('Продукт', 'Product'), t('Продажи (сред.), ед.', 'Avg sales, units'), t('Разброс продаж, ед.', 'Sales spread, units'), t('Рекомендуемый запас, ед.', 'Recommended stock, units'), t('% продаж', '% of sales')],
-      recRows.map((r) => `<tr><td><i class="dot" style="background:${PCOL[r.p]}"></i>${esc(t(PRODUCTS[r.p].name))}</td><td class="num">${fmt(r.mu)}</td><td class="num">${fmt(r.sd)}</td><td class="num"><b>${fmt(r.ss)}</b></td><td class="num">${r.mu > 0 ? pct(r.ss / r.mu, 0) : '—'}</td></tr>`).join(''), { dense: true })
+    ? tbl([t('Продукт', 'Product'), t('Продажи (сред.), ед.', 'Avg sales, units'), t('Разброс продаж, ед.', 'Sales spread, units'), t('Автокорреляция ρ', 'Autocorrelation ρ'), t('Вклад ρ, %', 'ρ contribution, %'), t('Вклад сбоев поставок, %', 'Supply-failure contribution, %'), t('Рекомендуемый запас, ед.', 'Recommended stock, units'), t('% продаж', '% of sales')],
+      recRows.map((r) => `<tr><td><i class="dot" style="background:${PCOL[r.p]}"></i>${esc(t(PRODUCTS[r.p].name))}</td><td class="num">${fmt(r.mu)}</td><td class="num">${fmt(r.sd)}</td><td class="num">${fmt(r.rho, 2)}</td><td class="num">${pct(r.arShare, 0)}</td><td class="num">${pct(r.failShare, 0)}</td><td class="num"><b>${fmt(r.ss)}</b></td><td class="num">${r.mu > 0 ? pct(r.ss / r.mu, 0) : '—'}</td></tr>`).join(''), { dense: true })
     : note(t('Рекомендация появится после двух завершённых полугодий: нужна история продаж для оценки σ.', 'The recommendation will appear after two completed half-years: sales history is needed to estimate σ.'), 'muted');
-  const recHint = `<p class="hint mt">${t('Рекомендация: z·σ·√L, где z = ', 'Recommendation: z·σ·√L, where z = ')}${fmt(MODEL.ss.z, 2)}${t(' (уровень сервиса 95%), L = ', ' (95% service level), L = ')}${fmt(MODEL.ss.lead, 2)} ${t('полугодия; разброс (σ) — стандартное отклонение продаж за последние 4 полугодия.', 'half-year; the spread (σ) is the standard deviation of sales over the last 4 half-years.')}</p>`;
+  const recHint = `<p class="hint mt">${t('Рекомендация: SS = z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²), где z = ', 'Recommendation: SS = z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²), where z = ')}${fmt(MODEL.ss.z, 2)}${t(' (уровень сервиса 95%), L = ', ' (95% service level), L = ')}${fmt(MODEL.ss.lead, 2)} ${t('полугодия, σ — разброс продаж, ρ — автокорреляция продаж (0–0,75; 0,45 по умолчанию), σ_L — разброс срока поставки (0,25·√(p·(1−p)) по миксу поставщиков).', 'half-years, σ is the sales spread, ρ is the sales autocorrelation (0–0.75; 0.45 by default), σ_L is the lead-time spread (0.25·√(p·(1−p)) from the supplier mix).')}</p>`;
 
   const invCard = card(t('Запасы и страховые запасы', 'Inventory and safety stocks'),
     (invRows ? tbl(invHead, invRows, { dense: true }) : empty(t('Нет открытых продуктов', 'No products unlocked')))
@@ -5368,6 +5681,7 @@ function divTab() {
     fields.push(field(t('Прирост выплат', 'Payment growth'), sel('dividends.growth', { '0.01': '+1%', '0.02': '+2%', '0.03': '+3%' }, { numeric: true, label: t('Прирост выплат', 'Payment growth') }),
       t('Выплата растёт относительно прошлой, но не ниже 20% прибыли после резерва и 5 млн ₽.', 'The payment grows from the previous one but is no less than 20% of profit after the reserve and 5 RUB m.')));
   }
+  fields.push(field(t('Обратный выкуп акций, млн ₽ за полугодие', 'Share buyback, RUB m per half-year'), num('dividends.buyback', { min: 0, label: t('Обратный выкуп акций, млн ₽ за полугодие', 'Share buyback, RUB m per half-year') }), t('Выкуп уменьшает число акций и нераспределённую прибыль; не более 15% капитализации за полугодие, не при просрочке и нарушении ковенантов. Выкуп ниже справедливой стоимости повышает доверие акционеров.', 'A buyback reduces the share count and retained earnings; up to 15% of market capitalisation per half-year, not allowed with overdue debt or breached covenants. Buying below fair value raises shareholder trust.')));
   fields.push(field(t('Форма выплаты', 'Payment form'), sel('dividends.form', { cash: t('Деньгами', 'In cash'), shares: t('Акциями (без оттока денег, размывание долей)', 'In shares (no cash outflow, dilution)') }, { label: t('Форма выплаты', 'Payment form') }),
     t('Акциями — деньги остаются в компании, но доли акционеров размываются; удовлетворённость миноритариев от выплаты акциями ниже (×0,7).', 'In shares — cash stays in the company but shareholders are diluted; minority satisfaction from a share payment is lower (×0.7).')));
 
@@ -5833,6 +6147,8 @@ const FIN_CF_NAMES = {
   stakeDiv: ['Дивиденды по акциям конкурентов', 'Dividends on competitor shares'],
   overdueRepay: ['Погашение просроченной задолженности', 'Overdue debt repayment'],
   maShares: ['Оплата сделки акциями', 'Deal paid in shares'],
+  wip: ['Изменение запаса НЗП', 'Change in WIP inventory'],
+  buyback: ['Обратный выкуп акций', 'Share buyback'],
 };
 const finCost = (k) => { const x = FIN_COST_NAMES[k]; return x ? t(x[0], x[1]) : k; };
 const finCf = (k) => { const x = FIN_CF_NAMES[k]; return x ? t(x[0], x[1]) : k; };
@@ -6282,6 +6598,11 @@ views.finance = () => {
         ${finKpi(G('roic') + ' ' + t('против', 'vs') + ' ' + G('wacc'), fmt(last.ind.roic, 1) + '%', `${t('WACC', 'WACC')} ${fmt(last.ind.wacc, 1)}% ${last.ind.roic - last.ind.wacc >= 0 ? pill(t('создаёт стоимость', 'creates value'), 'ok') : pill(t('ниже WACC', 'below WACC'), 'no')}`, '', finNeg(last.ind.roic - last.ind.wacc))}
         ${finKpi(G('zscore'), fmt(last.ind.z, 2), last.ind.z > 2.9 ? pill(t('безопасная зона', 'safe zone'), 'ok') : last.ind.z > 1.23 ? pill(t('серая зона', 'grey zone'), 'warn') : pill(t('высокий риск', 'high risk'), 'no'))}
         ${finKpi(G('curliq'), fmt(last.ind.curLiq, 2), t('норма', 'norm') + ' ' + fmt(1.5, 1) + '–' + fmt(2.5, 1), '', last.ind.curLiq < 1.2 ? 'down' : '')}</div>`;
+      body += `<div class="grid g4 mb">
+        ${finKpi(t('Расстояние до дефолта (Merton DTD)', 'Distance to default (Merton DTD)'), fmt(last.ind.dd, 2), `${t('PD по модели Мертона', 'Merton PD')} ${pct(last.ind.pdMerton || 0, 1)}`)}
+        ${finKpi(t('PD за цикл (гибрид)', 'Through-the-cycle PD (hybrid)'), pct(last.ind.pdTTC || 0, 1), `Z′ ${fmt(last.ind.z, 2)} · ${t('PD по Z′', 'Z′ PD')} ${pct(last.ind.pdAltman || 0, 1)}`)}
+        ${finKpi(t('PD на момент (Фрай — Джейкобс)', 'Point-in-time PD (Frye–Jacobs)'), pct(last.ind.pdPiT || 0, 1), `${t('макро-фактор', 'macro factor')} ${fmt(last.ind.zMacro || 0, 2)}`)}
+        ${finKpi(t('LGD (Фрай — Джейкобс)', 'LGD (Frye–Jacobs)'), pct(last.ind.lgdFJ || 0, 1), `${t('бета долга', 'debt beta')} ${fmt(last.ind.betaD || 0, 2)} · ${t('барьерная ставка', 'hurdle rate')} ${fmt(last.ind.hurdle || 0, 1)}%`)}</div>`;
 
       const groups = [
         [t('Денежные потоки', 'Cash flows'), [
@@ -7043,24 +7364,25 @@ const chainList = () => [
 ];
 
 const modelRows = () => {
-  const lam = fmt(MODEL.adstock, 2);
-  const refRatio = fmt(MODEL.refPrice.c.loss / MODEL.refPrice.c.gain, 2);
+  const lam = fmt(MODEL.adstock.brand, 2), lamP = fmt(MODEL.adstock.perf, 2);
   const learn = PKEYS.map((p) => fmt(Math.round((1 - MODEL.learning[p]) * 100))).join('/');
-  const erp = fmt(MODEL.capm.erp * 100), sz = fmt(MODEL.capm.size * 100);
+  const erp = fmt(MODEL.capm.erp * 100);
   return [
-    [t('Выбор покупателей', 'Buyer choice'), t('Модель привлекательности MCI (Cooper & Nakanishi), эластичность', 'MCI attractiveness model (Cooper & Nakanishi), elasticity'), t('доля = привлекательность компании / сумма по рынку; средняя цена меняет ёмкость', 'share = company attractiveness / market total; the average price changes market capacity')],
-    [t('Реклама', 'Advertising'), t('Адсток (Broadbent) + ADBUDG (Little, 1970)', 'Adstock (Broadbent) + ADBUDG (Little, 1970)'), t('эффект рекламы переносится на следующий период (λ = ', 'advertising effect carries over to the next period (λ = ') + lam + t('), отклик S-образный с насыщением', '), the response is S-shaped with saturation')],
+    [t('Выбор покупателей', 'Buyer choice'), t('Mixed Logit с тремя классами покупателей (B2C, B2B) + MCI для госзакупок', 'Mixed logit with three consumer classes (B2C, B2B) plus MCI for public procurement'), t('классы по-разному реагируют на цену, качество и бренд; дешёвый конкурент сильнее бьёт по бюджетным игрокам; внешняя альтернатива калибруется по целевой доле «вне рынка»', 'clusters react differently to price, quality and brand; a cheap rival hurts budget players more; the outside option is calibrated to the target out-of-market share')],
+    [t('Реклама', 'Advertising'), t('Канально-специфический нормированный адсток + кривая Хилла', 'Channel-specific normalised adstock + Hill curve'), t('эффект переносится по-разному: бренд-каналы λ = ', 'the effect carries over differently: brand channels λ = ') + lam + t(', перформанс λ = ', ', performance channels λ = ') + lamP + t('; бренд усиливает цифровые каналы, отклик — кривая Хилла', '; brand pressure strengthens digital channels, the response is a Hill curve')],
     [t('Узнаваемость', 'Brand awareness'), 'Vidale–Wolfe', t('прирост пропорционален рекламе и не знающей доле рынка, забывание 5% за период', 'growth is proportional to advertising and to the unaware share of the market; 5% is forgotten each period')],
-    [t('Цена', 'Price'), t('Референтная цена (Kalyanaram & Winer), теория перспектив', 'Reference price (Kalyanaram & Winer), prospect theory'), t('рост цены относительно привычной отпугивает сильнее, чем такое же снижение привлекает (B2C ×', 'a rise above the habitual price deters more than an equal cut attracts (B2C ×') + refRatio + ')'],
-    [t('Новые рынки', 'New markets'), t('Обобщённая модель Басса (Bass, Krishnan & Jain, 1994)', 'Generalised Bass model (Bass, Krishnan & Jain, 1994)'), t('спрос на ', 'demand for ') + t(PRODUCTS.B.name) + ' ' + t('и', 'and') + ' ' + t(PRODUCTS.C.name) + t(' растёт по S-кривой (инноваторы p и имитаторы q), ускоряется рекламой отрасли и снижением цен', ' grows along an S-curve (innovators p and imitators q) and is accelerated by industry advertising and lower prices')],
-    [t('Себестоимость', 'Unit cost'), t('Кривая опыта (Wright, 1936)', 'Experience curve (Wright, 1936)'), t('каждое удвоение накопленного выпуска снижает трудоёмкость на ', 'every doubling of cumulative output cuts labour intensity by ') + learn + '% (' + PKEYS.map((p) => t(PRODUCTS[p].name)).join(' / ') + ')'],
-    [t('Стоимость капитала', 'Cost of capital'), t('CAPM + формула Хамады', 'CAPM + Hamada equation'), 'kₑ = ' + t('ставка', 'key rate') + ' + β·' + erp + '% + ' + sz + '%; β ' + t('растёт с долговой нагрузкой; WACC — для оценки бизнеса', 'rises with leverage; WACC is used for business valuation')],
-    [t('Оценка бизнеса', 'Business valuation'), t('DCF по FCFF + модель Гордона, метод аналогов, затратный', 'FCFF DCF + Gordon growth model, comparables method, asset-based method'), t('веса 45/30/25%, нижняя граница — 70% собственного капитала', 'weights 45/30/25%; the floor is 70% of equity')],
-    [t('Риск банкротства', 'Bankruptcy risk'), t('Z′-счёт Альтмана для частных компаний', 'Altman Z′-score for private firms'), t('Z′ → вероятность дефолта → надбавка PD×LGD к ставке банка', 'Z′ → probability of default → a PD×LGD premium added to the bank rate')],
-    [t('Макроэкономика', 'Macroeconomics'), t('AR(1) инфляция + правило Тейлора', 'AR(1) inflation + Taylor rule'), t('ставка реагирует на инфляцию и перегрев спроса с инерцией; высокая ставка снижает покупательную способность', 'the key rate responds to inflation and demand overheating with inertia; a high rate reduces purchasing power')],
-    [t('Фондовый рынок', 'Stock market'), t('Одноиндексная модель Шарпа, дюрация облигаций', 'Sharpe single-index model, bond duration'), t('акции движутся с общим рынком по β; облигации дешевеют при росте ставки', 'shares move with the broad market by β; bonds fall in price when rates rise')],
-    [t('Дивиденды', 'Dividends'), t('Модель Линтнера', 'Lintner model'), t('акционеры ждут плавного роста выплат; неожиданное снижение бьёт по удовлетворённости', 'shareholders expect smooth dividend growth; an unexpected cut hurts their satisfaction')],
-    [t('Запасы', 'Inventory'), t('Страховой запас z·σ·√L', 'Safety stock z·σ·√L'), t('рекомендация — в разделе «Логистика»', 'the recommendation is in the Logistics section')],
+    [t('Цена', 'Price'), t('Референтная цена (Kalyanaram & Winer) + вогнутая функция ценности', 'Reference price (Kalyanaram & Winer) + concave value function'), t('вогнутая функция ценности: рост цены отпугивает сильнее, чем снижение радует; в рецессию «боль оплаты» усиливается, в B2B эффект в 1,7 раза слабее', 'a concave value function: a price rise deters more than a cut pleases; in a downturn the pain of paying grows, and in B2B the effect is 1.7× weaker')],
+    [t('Новые рынки', 'New markets'), t('Обобщённая модель Нортона — Басса с каннибализацией', 'Generalised Norton–Bass with cannibalisation'), t('спрос на ', 'demand for ') + t(PRODUCTS.B.name) + ' ' + t('и', 'and') + ' ' + t(PRODUCTS.C.name) + t(' растёт по S-кривой (инноваторы p и имитаторы q), ускоряется рекламой отрасли и снижением цен; темп замены зависит от надёжности отрасли и прироста свойств, а выше 25% проникновения спрос перетекает из зрелого рынка смартфонов', ' grows along an S-curve (innovators p and imitators q) and is accelerated by industry advertising and lower prices; the replacement rate follows industry reliability and the growth of average properties, and above 25% penetration demand leaks from the mature smartphone market')],
+    [t('Себестоимость', 'Unit cost'), t('Кривая опыта (Wright, 1936) + организационное забывание (Benkard)', 'Experience curve (Wright, 1936) + organisational forgetting (Benkard)'), t('каждое удвоение накопленного выпуска снижает трудоёмкость на ', 'every doubling of cumulative output cuts labour intensity by ') + t('; опыт забывается: амортизация и текучесть снижают выработку, стандартизация защищает', '; experience is forgotten: depreciation and turnover lower productivity, standardisation protects it') + learn + '% (' + PKEYS.map((p) => t(PRODUCTS[p].name)).join(' / ') + ')'],
+    [t('Стоимость капитала', 'Cost of capital'), t('CAPM с бетой долга по Майлзу — Эззеллу, динамическая ERP', 'CAPM with Miles–Ezzell debt beta, dynamic ERP'), 'kₑ = ' + t('долгосрочная безрисковая', 'long-term risk-free') + ' + β·' + erp + '% + ERP·EBP; β ' + t('учитывает бету долга; WACC — для оценки бизнеса', 'accounts for debt beta; WACC is used for business valuation')],
+    [t('Оценка бизнеса', 'Business valuation'), t('Согласованный DCF (FCFF), модель Гордона, динамический P/E, затратный', 'Internally consistent FCFF DCF, Gordon growth, dynamic P/E, asset-based'), t('веса 45/30/25%, терминальный рост привязан к долгосрочной инфляции (реальный ~1,5%), нижняя граница — 70% собственного капитала', 'weights 45/30/25%, terminal growth is tied to long-run inflation (about 1.5% in real terms), the floor is 70% of equity')],
+    [t('Риск банкротства', 'Bankruptcy risk'), t('Z′-счёт Альтмана + DTD по Мертону, PD/LGD по Фраю — Джейкобсу', 'Altman Z′-score + Merton DTD, Frye–Jacobs PD/LGD'), t('гибрид PD (Мертон + Z′) → процикличные PD и LGD → надбавка к ставке банка', 'hybrid PD (Merton + Z′) → procyclical PD and LGD → a premium added to the bank rate')],
+    [t('Макроэкономика', 'Macroeconomics'), t('Кривая IS + нелинейная Inv-L NKPC + правило Тейлора', 'IS curve + non-linear Inv-L NKPC + Taylor rule'), t('разрыв выпуска и инфляция связаны нелинейно, ставка реагирует на инфляцию и перегрев с инерцией; высокая ставка снижает покупательную способность', 'output gap and inflation are linked non-linearly, the key rate reacts to inflation and overheating with inertia; a high rate reduces purchasing power')],
+    [t('Фондовый рынок', 'Stock market'), t('Модель Шарпа с GARCH(1,1) и тяжёлыми хвостами (Student-t), дюрация облигаций', 'Sharpe model with GARCH(1,1) and Student-t tails, bond duration'), t('акции движутся с общим рынком по β, шок имеет тяжёлые хвосты; облигации дешевеют при росте ставки', 'shares move with the broad market by β with heavy-tailed shocks; bonds fall in price when rates rise')],
+    [t('Дивиденды', 'Dividends'), t('Модель Линтнера + обратный выкуп акций', 'Lintner model plus share buybacks'), t('акционеры ждут плавного роста выплат; неожиданное снижение бьёт по удовлетворённости, а выкуп ниже справедливой стоимости её повышает', 'shareholders expect smooth dividend growth; an unexpected cut hurts their satisfaction, while a buyback below fair value raises it')],
+    [t('Запасы', 'Inventory'), t('Страховой запас с автокорреляцией (AR(1)) и разбросом поставки', 'Safety stock with AR(1) autocorrelation and lead-time spread'), t('рекомендация — в разделе «Логистика», с разбором вклада автокорреляции и сбоев поставок', 'the recommendation is in the Logistics section, with the contributions of autocorrelation and supply failures broken out')],
+    [t('Госзакупки', 'Public procurement'), t('Скоринговый аукцион (Asker & Cantillon)', 'Scoring auction (Asker & Cantillon)'), t('балл за цену, качество, доступ к госзаказчикам и репутацию; лоты разыгрываются по вероятностям, порог качества отсекает слабых участников', 'points for price, quality, access to government customers and reputation; lots are allocated by probability and a quality threshold excludes weak bidders')],
+    [t('Персонал и менеджмент', 'People and management'), t('Зарплаты эффективности + индекс WMS', 'Efficiency wages + WMS index'), t('оклад влияет на выработку и текучесть; структурированный менеджмент даёт до +12% к выработке и до −20% к браку', 'pay affects productivity and turnover; structured management adds up to +12% to productivity and up to −20% to defects')],
   ];
 };
 
@@ -7272,6 +7594,8 @@ const IM_NODES = [
   { id: 'value', g: 'val', ic: 'gem', x: 1062, y: 92, go: 'finance|ind|', n: ['Стоимость компании', 'Company value'], d: ['Справедливая стоимость компании: DCF по FCFF, метод аналогов и затратный подход. Растёт от прибыли, EBITDA и экономической прибыли.', 'Fair value of the company: FCFF DCF, comparables and asset-based methods. It grows with profit, EBITDA and economic profit.'] },
   { id: 'econprofit', g: 'val', ic: 'trend', x: 1064, y: 548, go: 'finance|ind|', n: ['Экономическая прибыль', 'Economic profit'], d: ['Экономическая прибыль: разница ROIC и WACC. Показывает, создаёт ли компания стоимость сверх цены капитала.', 'Economic profit: the ROIC − WACC spread. It shows whether the company creates value above its cost of capital.'] },
   { id: 'rating', g: 'val', ic: 'trophy', x: 944, y: 650, go: 'rating||', n: ['Рейтинг', 'Ranking'], d: ['Итоговый рейтинг среди конкурентов: TSR, экономическая прибыль, денежный поток, риск и стратегическая позиция (или классические 5 категорий).', 'Overall ranking among competitors: TSR, economic profit, cash flow, risk and strategic position (or the classic 5 categories).'] },
+  { id: 'buyback', g: 'dec', ic: 'cycle', x: 196, y: 590, go: 'strategy|div|', n: ['Обратный выкуп', 'Buyback'], d: ['Обратный выкуп акций: до 15% капитализации за полугодие. Уменьшает число акций и нераспределённую прибыль и тратит деньги; выкуп ниже справедливой стоимости повышает доверие акционеров.', 'Share buyback: up to 15% of market capitalisation per half-year. It reduces the share count and retained earnings and spends cash; buying below fair value raises shareholder trust.'] },
+  { id: 'wms', g: 'ops', ic: 'sliders', x: 236, y: 700, go: 'staff|res|', n: ['Менеджмент WMS', 'WMS management'], d: ['Индекс структурированного менеджмента (1–5): операции и качество, учёт и ИТ, цели и планирование, персонал. Даёт до +12% к выработке и до −20% к браку.', 'Structured management index (1–5): operations and quality, monitoring and IT, targets and planning, people. It adds up to +12% to productivity and up to −20% to defects.'] },
 ];
 const IM_EDGES = [
   ['price', 'attract', 0.85, -1, ['Рост цены снижает привлекательность (эластичность)', 'A higher price lowers appeal (elasticity)']],
@@ -7341,6 +7665,10 @@ const IM_EDGES = [
   ['ebitda', 'value', 0.65, 1, ['Денежный поток для оценки DCF', 'Cash flow for the DCF valuation']],
   ['netprofit', 'value', 0.85, 1, ['Чистая прибыль и дивидендный потенциал', 'Net profit and dividend capacity']],
   ['econprofit', 'value', 0.6, 1, ['Экономическая прибыль создаёт стоимость', 'Economic profit creates value']],
+  ['buyback', 'cash', 0.55, -1, ['Выкуп тратит деньги', 'A buyback spends cash']],
+  ['buyback', 'credit', 0.35, 1, ['Выкуп ниже справедливой стоимости укрепляет доверие', 'Buying below fair value strengthens trust']],
+  ['wms', 'production', 0.5, 1, ['Структурированный менеджмент повышает выработку', 'Structured management raises productivity']],
+  ['wms', 'quality', 0.6, 1, ['Стандарты и контроль снижают брак', 'Standards and control reduce defects']],
 ];
 const imU = (v) => fm(v || 0) + ' ' + MU();
 const IM_VALS = {
@@ -7372,6 +7700,8 @@ const IM_VALS = {
   value: (x) => { const fv = x.rep.fv && x.rep.fv.fv; if (fv === undefined || fv === null) return null; return { f: imU(fv), s: fm(fv) }; },
   econprofit: (x) => { const roic = x.ind.roic, wacc = x.ind.wacc; if (roic === undefined || wacc === undefined) return null; const sp = roic - wacc; return { f: 'ROIC ' + fmt(roic, 1) + '% − WACC ' + fmt(wacc, 1) + '% = ' + (sp >= 0 ? '+' : '') + fmt(sp, 1) + ' ' + t('п.п.', 'p.p.'), s: (sp >= 0 ? '+' : '') + fmt(sp, 1) }; },
   rating: (x) => { const rt = x.s.rating && x.s.rating.find((z) => z.isPlayer); if (!rt) return { f: t('рейтинг считается после первого периода', 'ranking appears after the first period'), s: '—' }; return { f: t('место', 'rank') + ' ' + rt.place + ' ' + t('из', 'of') + ' ' + x.s.companies.length + ' · ' + t('балл', 'score') + ' ' + fmt(rt.score, 1), s: '#' + rt.place }; },
+  buyback: (x) => { const v = Math.abs(x.cf.buyback || 0); return { f: imU(v) + ' ' + t('выкуплено за полугодие', 'bought back per half-year'), s: fm(v) }; },
+  wms: (x) => { const w = x.c.wms; if (!w) return null; const v = 1 + 4 * avg(Object.values(w)); return { f: 'WMS ' + fmt(v, 1) + ' / 5', s: fmt(v, 1) }; },
 };
 const IM_STATE = { pos: {}, view: null, sel: null, filter: 'all', query: '' };
 let IM_RO = null;
@@ -8022,6 +8352,19 @@ views.help = () => {
     `<div class="row mt"><button class="btn" data-act="goto" data-arg="map||">${icon('network')} ${flash('Открыть Карту влияний', 'Open the Influence map')}</button></div>`,
     { sub: flash('Условия проверяются по вашему текущему положению: часть мер открывается после исследований, обучения или создания кадрового резерва.', 'Requirements are checked against your current position: some measures unlock after research, training or creating a talent pool.') });
 
+  const v8 = card(flash('Новые механики модели', 'New model mechanics'),
+    `<ul class="rl-list">
+      <li>${flash('Спрос в B2C и B2B — модель Mixed Logit с тремя классами покупателей: бюджетным, средним и премиальным. Дешёвый конкурент сильнее бьёт по бюджетным игрокам; при спаде доходов бюджетный класс тяжелеет, а доля покупателей «вне рынка» зависит от набора предложений.', 'Demand in B2C and B2B is a mixed logit with three consumer classes: budget, mid and premium. A cheap rival hurts budget players more; when incomes fall the budget class grows, and the out-of-market share depends on the set of offers.')}</li>
+      <li>${flash('Госзакупки — скоринговый аукцион: балл за цену, качество, доступ к госзаказчикам и репутацию по прошлым недопоставкам; к торгам допускаются участники с качеством не ниже порога.', 'Public procurement is a scoring auction: points for price, quality, access to government customers and reputation for past shortfalls; only bidders above the quality threshold are admitted.')}</li>
+      <li>${flash('Реклама переносится по-разному: бренд-каналы держат эффект долго, перформанс-каналы почти не переносят; накопленное бренд-давление усиливает цифровые каналы, а отклик задаёт кривая Хилла.', 'Advertising carries over differently: brand channels hold the effect longer, performance channels barely carry over; accumulated brand pressure strengthens digital channels, and a Hill curve shapes the response.')}</li>
+      <li>${flash('Страховой запас НЗП больше не бесплатен: он занимает склад, требует денег и снижает простои с убывающей отдачей.', 'WIP safety stock is no longer free: it takes warehouse space and cash, and reduces downtime with diminishing returns.')}</li>
+      <li>${flash('Опыт забывается: запас опыта амортизируется, текучесть персонала ускоряет забывание, а стандартизация и техкарты защищают опыт.', 'Experience is forgotten: the experience stock depreciates, staff turnover speeds up forgetting, and standardisation and work instructions protect it.')}</li>
+      <li>${flash('Зарплаты эффективности: оклад выше рынка повышает выработку и снижает текучесть; отставание оклада при инфляции усиливает увольнения.', 'Efficiency wages: paying above the market raises productivity and lowers turnover; lagging behind the market during inflation increases quits.')}</li>
+      <li>${flash('WMS — индекс структурированного менеджмента (1–5): растёт от управленческих мер, даёт до +12% к выработке и до −20% к браку; уход руководителей без кадрового резерва разрушает до 35% накопленного.', 'WMS is a structured management index (1–5): it grows with management practices, adds up to +12% to productivity and up to −20% to defects; managers leaving without a talent pool destroy up to 35% of the gain.')}</li>
+      <li>${flash('Кредиты: лимит считается по EBITDA за год и залогам; ставка включает процикличные PD и LGD (Фрай — Джейкобс) и избыточную премию облигаций.', 'Loans: the limit is based on annual EBITDA and collateral; the rate includes procyclical PD and LGD (Frye–Jacobs) and the excess bond premium.')}</li>
+      <li>${flash('Обратный выкуп акций: до 15% капитализации за полугодие, уменьшает число акций и нераспределённую прибыль; выкуп ниже справедливой стоимости повышает доверие акционеров.', 'Share buybacks: up to 15% of market capitalisation per half-year, reducing the share count and retained earnings; buying below fair value raises shareholder trust.')}</li>
+    </ul>`,
+    { sub: flash('Механики, добавленные в этой версии модели.', 'Mechanics added in this model version.') });
   const more = card(flash('Другие справочные разделы', 'Other reference sections'), `<div class="row"><button class="btn" data-act="goto" data-arg="map||">${icon('network')} ${flash('Карта влияний', 'Influence map')}</button><button class="btn" data-act="goto" data-arg="glossary||">${icon('help')} ${flash('Глоссарий', 'Glossary')}</button></div>`,
     { sub: flash('Что на что влияет и что означает каждый показатель.', 'What affects what, and what each metric means.') });
 
@@ -8031,6 +8374,7 @@ views.help = () => {
     + `<a class="rl-anchor" id="rl-prod"></a>` + prod
     + `<a class="rl-anchor" id="rl-people"></a>` + people
     + `<a class="rl-anchor" id="rl-fin"></a>` + fin
+    + `<a class="rl-anchor" id="rl-v8"></a>` + v8
     + `<a class="rl-anchor" id="rl-value"></a>` + value
     + `<a class="rl-anchor" id="rl-real"></a>` + real
     + `<a class="rl-anchor" id="rl-rating"></a>` + rating

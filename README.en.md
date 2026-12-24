@@ -41,7 +41,7 @@
 | Capability | What it gives you |
 |---|---|
 | 📈 **Live forecast** | The revenue → gross profit → EBITDA → net profit bridge recalculates on every change, next to closing cash, liquidity, credit rating, staffing and output → sales. |
-| 🗺 **Interactive influence map** | 35 factors and 67 links inspired by Democracy 4: circle size is influence, line thickness is link strength, green and red show same-direction and opposite links. Click for details and a jump to the section; search, zoom and dragging are included. |
+| 🗺 **Interactive influence map** | 37 factors and 71 links inspired by Democracy 4: circle size is influence, line thickness is link strength, green and red show same-direction and opposite links. Click for details and a jump to the section; search, zoom and dragging are included. |
 | 🧭 **Forecast-versus-actual debrief** | After each turn: forecast / actual / deviation, the period’s events, the focus for the next half-year and your forecast accuracy across the game (MAPE for revenue, EBITDA and net profit). |
 | ⚠️ **Warnings with a “Fix →” link** | Worker shortage, cash gap, loan covenants, advertising entry barrier — every warning leads straight to the field that needs attention. |
 | ↩️ **Reversible decisions** | Changed fields are highlighted; any decision of the half-year reverts with ↺ or “Revert all”. |
@@ -69,7 +69,7 @@ flowchart LR
 
 An interactive map of factors, decisions and results — inspired by the influence screen of **Democracy 4**.
 
-<img src="docs/assets/screenshots/map-ru-dark.png?v=2" alt="Turnover interactive influence map: 35 factors and 67 links" width="100%">
+<img src="docs/assets/screenshots/map-ru-dark.png?v=2" alt="Turnover interactive influence map: 37 factors and 71 links" width="100%">
 
 - **Circle = influence.** A node’s radius equals the sum of all its link strengths: Product appeal, Net profit and Demand and sales are the largest hubs.
 - **Line = link strength.** Line thickness is the strength of influence, chevrons show the direction, colour shows the sign: green is a same-direction link, red is opposite, dashed grey depends on conditions.
@@ -86,6 +86,25 @@ An interactive map of factors, decisions and results — inspired by the influen
 ![Detail panel of the selected factor](docs/assets/screenshots/map-selected-ru-dark.png?v=2)
 
 </details>
+
+## 🧪 Model version 8: what was rebuilt
+
+The model was rebuilt on scientific frameworks and verified by automated tests (`tests/verify_v8.mjs` — 10 checks, all passing).
+
+| Area | What changed |
+|---|---|
+| **Demand** | A mixed logit with three consumer classes (budget, mid, premium) replaces plain MCI: a cheap rival hurts budget players more, and a concave value function adds the pain of paying in a downturn. |
+| **Advertising** | Normalised adstock by three instrument classes (brand 0.28 / mid 0.12 / performance 0.04) replaces a single λ, with brand-to-digital synergy and a calibrated Hill curve: the ad elasticity of share is 0.046 instead of 0.194. |
+| **Macro** | An IS curve and non-linear Inv-L NKPC with threshold attention to inflation, an inertial Taylor rule, a GARCH(1,1) stock market with Student-t tails, and the excess bond premium. |
+| **New markets** | A generalised Norton–Bass model: the replacement rate follows industry reliability and the growth of average properties; above 25% penetration demand leaks from the mature smartphone market. |
+| **Public procurement** | A scoring auction replaces the probability lottery: points for price, quality, access to government customers and reputation for past shortfalls, with a quality threshold for admission. |
+| **Experience and costs** | Organisational forgetting (depreciation plus turnover), efficiency wages, and a structured management index WMS (1–5): up to +12% to productivity and up to −20% to defects. |
+| **Safety stock** | A formula with sales autocorrelation and lead-time spread: SS = z·√(L·σ²·(1+ρ)/(1−ρ) + μ²·σ_L²); the recommendation shows the contribution of ρ and of supply failures. |
+| **Valuation and capital** | The Miles–Ezzell formula with empirical debt beta, dynamic ERP, an internally consistent DCF (real terminal growth ≈ 1.5% at any inflation), a dynamic P/E, and an inertial hurdle rate for projects. |
+| **Credit** | A hybrid limit based on annual EBITDA and collateral, hybrid default risk (naive Merton DTD + Z′), and procyclical PD and LGD (Frye–Jacobs) inside the bank rate. |
+| **Company capital** | Share buybacks (up to 15% of market capitalisation per half-year) and the cost of WIP safety stock — an asset rather than a free option. |
+
+Nine critical v7 bugs were fixed along the way (double-counted deposit penalty, valuation lag, doubled dNWC, wrong ROIC and TSR, cashless M&A, double-counted culture, starting capital, neutral rate) plus four more found during the rework: revenue booked on unshipped units, output rounded up, lost materials cost, and a cash-gap remainder below 0.5 RUB m. The accounting identity “assets = liabilities + equity” now holds within 0.01 RUB m in every scenario.
 
 ## 🧩 Starting products
 
@@ -170,14 +189,14 @@ oborot/
 - **Pure HTML + CSS + JavaScript** — no frameworks, no build step, no dependencies.
 - **One self-contained file**, `oborot-simulator-v7.html` — no external fonts, scripts or network requests; works offline.
 - **Project website** — a static `index.html` with a bilingual interface, dark and light themes and a screenshot gallery, published on GitHub Pages.
-- **Verified:** 16 sections × all tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors and 0 findings in the final test run; the interactive influence map (35 nodes, 67 links) was separately tested in RU/EN, light and dark themes and at 1440/1280/1024/820/390 px widths.
+- **Verified:** 16 sections × 60 tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors; the interactive influence map (37 nodes, 71 links) was separately tested in RU/EN, light and dark themes and at 1440/1280/1024/820/390 px widths; the model is covered by 10 automated tests (`tests/verify_v8.mjs`), including the balance across 390 games.
 
 ## 🗺 Roadmap
 
 - [ ] **v8 · Regulatory fixes:** 25% profit tax, 22% VAT, 1.0–1.5% land tax, statutory bankruptcy rules, overdraft limit of 3–5% of half-year revenue.
 - [ ] **v8 · Calibration:** demand elasticities, diffusion speed, adstock, cost of capital, competitive dynamics.
 - [ ] **Interface:** forecast scenarios and ranges, a “half-year wizard”, a training sandbox, a mobile-friendly layout for dense tables.
-- [x] **Influence map:** an interactive Democracy 4-style graph — 35 factors, 67 links, live values, search, zoom and dragging.
+- [x] **Influence map:** an interactive Democracy 4-style graph — 37 factors, 71 links, live values, search, zoom and dragging.
 - [x] **v7:** redesigned interface, live forecast, period debrief, three starting products, RU/EN, themes.
 
 Ideas and bug reports are welcome in [Issues](https://github.com/k-eer/oborot/issues).
