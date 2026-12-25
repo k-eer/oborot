@@ -1361,7 +1361,9 @@ function newGame(opts) {
   STAKE_PX = {};
   for (const c of state.companies) STAKE_PX[c.id] = 0;
   for (const c of state.companies) {
-    c.lastRep = { period: 0, revenue: 936, np: 50, cash: c.cash, sold: { A: 19990, B: 0, C: 0 }, prod: {}, staffRatio: 0.95, revBy: { A: 900, B: 0, C: 0 } };
+    c.lastRep = { period: 0, revenue: 936, np: 50, cash: c.cash, overdraft: 0, sold: { A: 19990, B: 0, C: 0 }, prod: {}, staffRatio: 0.95, revBy: { A: 900, B: 0, C: 0 },
+      price: { A: 45, B: 0, C: 0 }, share: { A: 0, B: 0, C: 0 }, aw: { A: 0, B: 0, C: 0 }, loy: { A: 0, B: 0, C: 0 }, sat: { A: 0, B: 0, C: 0 },
+      cost: {}, ind: {}, balance: {}, mkt: {}, rating: null, gross: 0, ebit: 0, creditScore: c.creditScore };
   }
   // стартовые доли в сегментах: равные для открытых на старте продуктов, нулевые для закрытых
   { const nF = Math.max(1, state.companies.length);
@@ -7294,7 +7296,7 @@ views.finance = () => {
     }
 
     if (sub === 'fin') {
-      const keys = [...new Set(h.flatMap((x) => Object.keys(x.cost).filter((k) => k !== 'interest')))].sort((a, b) => sum(h.map((x) => x.cost[b] || 0)) - sum(h.map((x) => x.cost[a] || 0)));
+      const keys = [...new Set(h.flatMap((x) => Object.keys(x.cost || {}).filter((k) => k !== 'interest')))].sort((a, b) => sum(h.map((x) => (x.cost || {})[b] || 0)) - sum(h.map((x) => (x.cost || {})[a] || 0)));
       const main = keys.slice(0, 7);
       html += grid(
         ch(t('Структура расходов периода', 'Cost structure of the period') + ', ' + MU(),
