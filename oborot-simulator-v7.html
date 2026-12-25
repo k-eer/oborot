@@ -4024,7 +4024,7 @@ function topbar(c, over) {
   const steps = Array.from({ length: S.maxPeriods }, (_, i) => `<i class="step ${i + 1 < S.period ? 'done' : i + 1 === S.period ? 'now' : ''}"></i>`).join('');
   const rt = S.rating ? S.rating.find((x) => x.isPlayer) : null;
   const chip = (l, v, cls = '', extra = '') => `<div class="kpi-chip ${cls} ${extra}"><span class="l">${l}</span><span class="v">${v}</span></div>`;
-  return `<header class="topbar" id="topbar">
+  return `
     <button class="icon-btn mob-only" data-act="nav" aria-label="${t('Меню', 'Menu')}">${icon('menu')}</button>
     <div class="brand"><div class="logo">${LANG === 'ru' ? 'О' : 'T'}</div><div class="name">${t('ОБОРОТ', 'TURNOVER')}<small>${esc(c.name)}</small></div></div>
     <div class="stepper" title="${t('Ход', 'Turn')} ${Math.min(S.period, S.maxPeriods)} ${t('из', 'of')} ${S.maxPeriods}"><span class="lbl">${over ? t('Игра завершена', 'Game over') : periodName(S.period)}</span><span class="step-txt">${Math.min(S.period, S.maxPeriods)}/${S.maxPeriods}</span>${steps}</div>
@@ -4043,12 +4043,12 @@ function topbar(c, over) {
       <div class="menu-wrap"><button class="icon-btn" data-act="menu" aria-label="${t('Меню', 'Menu')}" aria-expanded="${MENU_OPEN}">${icon('more')}</button>${MENU_OPEN ? menuHtml() : ''}</div>
       <button class="btn primary top-end" data-act="end">${icon('play')}<span class="hide-xs">${t('Завершить период', 'End period')}</span></button>
     </div>
-  </header>`;
+  `;
 }
 function sidebar(over) {
   const al = alertsByView();
   const item = (id, ic, label) => { const a = al[id]; return `<button class="nav-item ${VIEW === id ? 'on' : ''}" data-act="view" data-arg="${id}">${icon(ic)}<span>${label}</span>${a ? `<span class="nav-badge ${a.bad ? 'bad' : ''}" title="${t('Предупреждений', 'Warnings')}: ${a.n}">${a.n}</span>` : ''}</button>`; };
-  return `<nav class="sidebar" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${NAV.map((g) => `<div class="nav-group"><div class="nav-group-title">${t(g.ru, g.en)}</div>${over && g.g === 'company' ? item('final', 'flag', t('Итоги игры', 'Game results')) : ''}${g.items.map((it) => item(it.id, it.icon, it.name())).join('')}</div>`).join('')}</nav>`;
+  return NAV.map((g) => `<div class="nav-group"><div class="nav-group-title">${t(g.ru, g.en)}</div>${over && g.g === 'company' ? item('final', 'flag', t('Итоги игры', 'Game results')) : ''}${g.items.map((it) => item(it.id, it.icon, it.name())).join('')}</div>`).join('');
 }
 
 /* ---------- отрисовка ---------- */
@@ -4082,7 +4082,7 @@ function render() {
   const mainChanged = main !== lastMain;
   const full = !app || !shell || over !== lastOver;
   if (full) {
-    app.innerHTML = tb + `<div class="shell ${over ? 'no-rail' : ''}" id="shell"><div class="scrim" data-act="closeDrawer"></div>${sb}<main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${rl}</aside>`}</div>` + mobileBar();
+    app.innerHTML = `<header class="topbar" id="topbar">${tb}</header><div class="shell ${over ? 'no-rail' : ''}" id="shell"><div class="scrim" data-act="closeDrawer"></div><nav class="sidebar" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${sb}</nav><main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${rl}</aside>`}</div>` + mobileBar();
     const sNew = $('#sidebar'), rNew = $('#rail');
     if (sNew) sNew.scrollTop = scSide; if (rNew) rNew.scrollTop = scRail;
     lastTb = tb; lastSb = sb; lastMain = main; lastRl = rl; lastOver = over;
