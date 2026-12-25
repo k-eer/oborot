@@ -3793,8 +3793,16 @@ const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="
 
 /* ---------- снимок решений начала периода (отслеживание изменений) ---------- */
 function snapDecisions() { if (S && me()) S.snap = deep(D()); }
-function isChanged(path) { if (!S || !S.snap) return false; const a = getPath(D(), path), b = getPath(S.snap, path); if (a === b) return false; if (a === null || a === undefined) return b !== null && b !== undefined; return true; }
-function changedPaths() { if (!S || !S.snap) return []; const out = []; const walk = (a, b, pre) => { for (const k in a) { const p = pre ? pre + '.' + k : k, va = a[k], vb = b ? b[k] : undefined; if (va && typeof va === 'object' && !Array.isArray(va)) walk(va, vb || {}, p); else if (va !== vb && !(va === null && vb === undefined)) out.push(p); } }; walk(D(), S.snap, ''); return out; }
+// значения, которые отличаются лишь типом «нет значения» vs false, считаем одинаковыми
+function sameVal(a, b) {
+  if (a === b) return true;
+  if (typeof a === 'boolean' || typeof b === 'boolean') return !!a === !!b;
+  if (a === null && b === undefined) return true;
+  if (a === undefined && b === null) return true;
+  return false;
+}
+function isChanged(path) { if (!S || !S.snap) return false; const a = getPath(D(), path), b = getPath(S.snap, path); if (sameVal(a, b)) return false; if (a === null || a === undefined) return b !== null && b !== undefined; return true; }
+function changedPaths() { if (!S || !S.snap) return []; const out = []; const walk = (a, b, pre) => { for (const k in a) { const p = pre ? pre + '.' + k : k, va = a[k], vb = b ? b[k] : undefined; if (va && typeof va === 'object' && !Array.isArray(va)) walk(va, vb || {}, p); else if (!sameVal(va, vb)) out.push(p); } }; walk(D(), S.snap, ''); return out; }
 function revertPath(path) { const v = getPath(S.snap, path); if (v === undefined) { const ks = path.split('.'), last = ks.pop(); const o = ks.length ? getPath(D(), ks.join('.')) : D(); if (o) delete o[last]; } else setPath(D(), path, deep(v)); afterChange(); }
 function revertAll() { const d = D(); for (const k in d) delete d[k]; Object.assign(d, deep(S.snap)); afterChange(); }
 
@@ -3864,7 +3872,7 @@ const subOf = (key, def) => {
 const prodTabs = () => `<div class="seg-prod" role="tablist">${PKEYS.map((p) => `<button role="tab" aria-selected="${PROD === p}" data-act="prod" data-arg="${p}" class="${PROD === p ? 'on' : ''}"><i class="dotp" style="background:${PCOL[p]}"></i>${t(PRODUCTS[p].name)}${me().products[p].unlocked ? '' : ` ${icon('lock')}`}</button>`).join('')}</div>`;
 const pageHead = (id, actions = '') => { const n = NAV_BY_ID[id]; return `<div class="page-head"><div><h1 class="page-title">${n ? n.name() : ''}</h1>${n && n.dsc ? `<p class="page-sub">${n.dsc()}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`; };
 const hist = (f) => me().history.map((x) => { try { const v = f(x); return v === undefined || v === null || !isFinite(v) ? null : v; } catch (e) { return null; } });
-const labelsOf = (h) => h.map((x) => shortP(x.period));
+const labelsOf = (h) => h.map((x) => (x.period === 0 ? t('начало', 'start') : shortP(x.period)));
 const PAL = ['#2f6fed', '#d64545', '#1f9e8f', '#d98a2b', '#7a5bd0', '#7d8a2e', '#4f86c6', '#b5487f', '#3f9b4b', '#8a6a3a'];
 const PCOL = { A: '#2f6fed', B: '#1f9e8f', C: '#d64545' };
 
@@ -4320,7 +4328,7 @@ function newGameDialog() {
     title: t('Новая игра', 'New game'), size: 'lg',
     body: `<p class="muted">${t('Вы управляете производственной корпорацией. Против вас — компании под управлением компьютера. Каждый ход — полугодие: вы принимаете решения, затем рынок и конкуренты делают свои ходы.', 'You run a manufacturing corporation competing against computer-controlled companies. Each turn is a half-year: you make decisions, then the market and competitors make theirs.')}</p>
       <div class="grid g2">
-        ${field(t('Название вашей компании', 'Your company name'), `<input type="text" id="ngName" value="${has ? esc(me().name) : t('Джо Кэбот', 'Joe Cabot')}" data-autofocus>`)}
+        ${field(t('Название вашей компании', 'Your company name'), `<input type="text" id="ngName" placeholder="${t('Моя компания', 'My company')}" data-autofocus>`)}
         ${field(t('Как определяется победитель', 'How the winner is decided'), `<select id="ngMode">${opt('value', t('Создание стоимости — TSR, экономическая прибыль, денежный поток, риск (как в реальной жизни)', 'Value creation — TSR, economic profit, cash flow, risk (as in real life)'), 'value')}${opt('classic', t('Классический рейтинг — 5 категорий, как в оригинальной игре', 'Classic rating — 5 categories, as in the original game'), 'value')}</select>`)}
       </div>
       <div class="grid g3">
@@ -7191,7 +7199,9 @@ views.finance = () => {
   };
 
   views.charts = () => {
-    const c = me(), h = c.history, sub = subOf('ch', 'kpi');
+    const c = me(), sub = subOf('ch', 'kpi');
+    const hInit = (c.lastRep && c.lastRep.period === 0) ? [c.lastRep] : []; // начальные показатели — до первого полугодия
+    const h = hInit.concat(c.history);
     let html = pageHead('charts') + tabsBar('ch');
     const tabsHint = t('Вкладки: «Ключевые» — выручка, прибыль, деньги, рентабельность; «Рынок» — продажи, цены, бренд; «Производство» — мощность, выпуск, качество; «Персонал» — численность, квалификация, затраты; «Финансы» — затраты, потоки, баланс, долг; «Инвесторы» — стоимость, дивиденды, рейтинг; «Конкуренты» — сравнение компаний; «Среда» — инфляция, ставка, индексы.',
       'Tabs: “Key” — revenue, profit, cash, profitability; “Market” — sales, prices, brand; “Production” — capacity, output, quality; “People” — headcount, skills, costs; “Finance” — costs, cash flows, balance sheet, debt; “Investors” — value, dividends, rating; “Competitors” — company comparison; “Environment” — inflation, rate, indices.');
