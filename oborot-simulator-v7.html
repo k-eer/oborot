@@ -4236,12 +4236,10 @@ function sidebar(over) {
 /* ---------- отрисовка ---------- */
 function captureFocus() { const el = document.activeElement; if (!el || !el.dataset || !el.dataset.k || !el.closest || !el.closest('#app')) return null; return { k: el.dataset.k }; }
 function restoreFocus(f) { if (!f) return; const el = Array.from(document.querySelectorAll('#app [data-k]')).find((x) => x.dataset.k === f.k); if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* элемент не фокусируется */ } } }
-let lastTb = '', lastSb = '', lastMain = '', lastRl = '', lastOver = null;
+let lastTb = '', lastSb = '', lastMain = '', lastRl = '', lastMob = '', lastOver = null;
 function mobileBar() {
-  return `<div class="mobbar" id="mobbar">
-    <button class="btn" data-act="rail" aria-label="${t('Прогноз и предупреждения', 'Forecast and warnings')}">${icon('calc')}<span>${t('Прогноз', 'Forecast')}</span></button>
-    <button class="btn primary grow" data-act="end">${icon('play')}<span>${t('Завершить период', 'End period')}</span></button>
-  </div>`;
+  return `<button class="btn" data-act="rail" aria-label="${t('Прогноз и предупреждения', 'Forecast and warnings')}">${icon('calc')}<span>${t('Прогноз', 'Forecast')}</span></button>
+    <button class="btn primary grow" data-act="end">${icon('play')}<span>${t('Завершить период', 'End period')}</span></button>`;
 }
 function render() {
   if (!S) return;
@@ -4253,7 +4251,7 @@ function render() {
   const v = views[VIEW] || views.overview;
   let main = '';
   try { main = v(); } catch (err) { console.error(err); main = `<div class="card"><h3 class="card-title">${t('Не удалось отобразить экран', 'Could not render this screen')}</h3><p class="muted">${esc(err && err.message)}</p></div>`; }
-  const tb = topbar(c, over), sb = sidebar(over), rl = over ? '' : forecastPanel();
+  const tb = topbar(c, over), sb = sidebar(over), rl = over ? '' : forecastPanel(), mob = mobileBar();
   const app = $('#app'), shell = $('#shell');
   if (!app) return;
   const y = window.scrollY;
@@ -4264,16 +4262,17 @@ function render() {
   const mainChanged = main !== lastMain;
   const full = !app || !shell || over !== lastOver;
   if (full) {
-    app.innerHTML = `<header class="topbar" id="topbar">${tb}</header><div class="shell ${over ? 'no-rail' : ''}" id="shell"><div class="scrim" data-act="closeDrawer"></div><nav class="sidebar" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${sb}</nav><main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${rl}</aside>`}</div>` + mobileBar();
+    app.innerHTML = `<header class="topbar" id="topbar">${tb}</header><div class="shell ${over ? 'no-rail' : ''}" id="shell"><div class="scrim" data-act="closeDrawer"></div><nav class="sidebar" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${sb}</nav><main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${rl}</aside>`}</div><div class="mobbar" id="mobbar">${mob}</div>`;
     const sNew = $('#sidebar'), rNew = $('#rail');
     if (sNew) sNew.scrollTop = scSide; if (rNew) rNew.scrollTop = scRail;
-    lastTb = tb; lastSb = sb; lastMain = main; lastRl = rl; lastOver = over;
+    lastTb = tb; lastSb = sb; lastMain = main; lastRl = rl; lastMob = mob; lastOver = over;
   } else {
     const tEl = $('#topbar'), sEl = $('#sidebar'), mEl = $('#main'), rEl = $('#rail');
     if (tEl && tb !== lastTb) { tEl.innerHTML = tb; lastTb = tb; }
     if (sEl && sb !== lastSb) { const st = sEl.scrollTop; sEl.innerHTML = sb; sEl.scrollTop = st; lastSb = sb; }
     if (mEl && mainChanged) { mEl.innerHTML = main; lastMain = main; }
     if (rEl && rl !== lastRl) { const st = rEl.scrollTop; rEl.innerHTML = rl; rEl.scrollTop = st; lastRl = rl; }
+    const bEl = $('#mobbar'); if (bEl && mob !== lastMob) { bEl.innerHTML = mob; lastMob = mob; }
     Array.from((mEl || document).querySelectorAll('.tablewrap')).forEach((e, i) => { if (tw[i]) { e.scrollLeft = tw[i][0]; e.scrollTop = tw[i][1]; } });
   }
   const sEl = $('#sidebar'), rEl = $('#rail');
