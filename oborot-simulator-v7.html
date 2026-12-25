@@ -582,7 +582,7 @@ const PROMO_CARRY = { tv: 'brand', sponsor: 'brand', charity: 'brand', publicity
   context: 'perf', seo: 'perf', crm: 'perf', pos: 'perf', personal: 'perf' };
 // Mixed Logit: латентные кластеры потребителей (разрушают IIA): w — доля, alphaP — чувствительность к цене, betaQ — к качеству, betaB — к бренду, u0 — полезность внешней альтернативы
 const ML_CLUSTERS = {
-  c: [{ w: 0.30, alphaP: 3.4, betaQ: 0.7, betaB: 0.6, u0: 0.25 }, { w: 0.45, alphaP: 2.1, betaQ: 1.3, betaB: 1.0, u0: 0.20 }, { w: 0.20, alphaP: 0.9, betaQ: 2.3, betaB: 1.5, u0: 0.15 }],
+  c: [{ w: 0.32, alphaP: 3.4, betaQ: 0.7, betaB: 0.6, u0: 0.25 }, { w: 0.48, alphaP: 2.1, betaQ: 1.3, betaB: 1.0, u0: 0.20 }, { w: 0.20, alphaP: 0.9, betaQ: 2.3, betaB: 1.5, u0: 0.15 }],
   b: [{ w: 0.40, alphaP: 3.6, betaQ: 1.0, betaB: 0.4, u0: 0.15 }, { w: 0.40, alphaP: 2.6, betaQ: 1.8, betaB: 0.7, u0: 0.15 }, { w: 0.20, alphaP: 1.5, betaQ: 2.8, betaB: 1.0, u0: 0.10 }],
 };
 // стартовое состояние «типичной» компании для калибровки внешней альтернативы
@@ -599,7 +599,7 @@ function mlOutsideShift(p, s) { // сдвиг полезности внешне�
   const key = p + s; if (ML_CAL[key] !== undefined) return ML_CAL[key];
   const target = PRODUCTS[p].outside, cl = ML_CLUSTERS[s], n = ML_REF.firms;
   const lnRest = Math.log(ML_REF.chan[s]) + Math.log(mlRefAd(p, s)) + Math.log(ML_REF.war);
-  const inertRef = (s === 'b' ? 0.85 : 0.45) * (1 / ML_REF.firms); // базовый сдвиг инерции выбора в калибровке внешней альтернативы
+  const inertRef = (s === 'b' ? 0.35 : 0.18) * (1 - 0.35 * 0.25) / ML_REF.firms; // базовый сдвиг инерции выбора в калибровке внешней альтернативы
   const uRef = cl.map((k) => k.betaB * Math.log(ML_REF.brand) + lnRest + inertRef);
   const share = (dlt) => sum(cl.map((k, i) => k.w * Math.exp(k.u0 + dlt) / (Math.exp(k.u0 + dlt) + n * Math.exp(uRef[i]))));
   let lo = -30, hi = 30;
@@ -607,18 +607,36 @@ function mlOutsideShift(p, s) { // сдвиг полезности внешне�
   return (ML_CAL[key] = (lo + hi) / 2);
 }
 // фактическая локальная эластичность собственного спроса из модели Mixed Logit (с учётом доли фирмы)
+// точная локальная эластичность Mixed Logit: средняя по кластерам alphaP без искусственных множителей
 function mlLocalElasticity(p, s, ownShare) {
   const cl = ML_CLUSTERS[s] || ML_CLUSTERS.c;
-  let a = 0; for (const k of cl) a += k.w * k.alphaP;
-  return clamp(a * (PRODUCTS[p].kMult || 1) * (1 - clamp(ownShare || 0, 0, 0.95)) * (s === 'b' ? 0.6 : 1), 0.15, 4);
+  const wSum = sum(cl.map((k) => k.w)) || 1;
+  const avgAlpha = sum(cl.map((k) => k.w * k.alphaP)) / wSum;
+  return clamp(avgAlpha * (PRODUCTS[p].kMult || 1) * (1 - clamp(ownShare || 0, 0, 0.95)), 0.25, 5.5);
+}
+// эластичность с учётом направления изменения цены: при повышении потери весят больше выигрыша (теория перспектив)
+function mlExactElasticity(p, s, ownShare, priceMoveDir) {
+  const cl = ML_CLUSTERS[s] || ML_CLUSTERS.c;
+  const wSum = sum(cl.map((k) => k.w)) || 1;
+  const avgAlpha = sum(cl.map((k) => k.w * k.alphaP)) / wSum;
+  const km = PRODUCTS[p].kMult || 1, sh = clamp(ownShare || 0, 0, 0.95);
+  const refCoef = priceMoveDir > 0 ? 1.20 * km : 0.30 * km;
+  return clamp((avgAlpha * km + refCoef) * (1 - sh), 0.25, 5.5);
 }
 // недооценка размещения IPO (Ritter 2025): зависит от иностранного спроса и охвата андеррайтера
-function ipoUnderpricing(m, U) {
-  return clamp(0.14 + 0.12 * Math.max(0, 1.0 - (m && m.foreign !== undefined ? m.foreign : 1)) + 0.06 * (1 - (U && U.reach !== undefined ? U.reach : 1) / 1.25), 0.08, 0.28);
+// недооценка размещения IPO (Ritter, 2026): убыточные компании продаются с большим дисконтом
+function ipoUnderpricing(m, U, c, state) {
+  const lastNP = c && c.lastRep ? (c.lastRep.np || 0) : 50;
+  const lossAdd = lastNP <= 0 ? 0.11 : 0;
+  const tf = tfOf(state);
+  const volAdd = 0.60 * Math.max(0, Math.sqrt(((m && m.mktVar) || (MODEL.mktSd * MODEL.mktSd * tf)) / tf) - MODEL.mktSd);
+  return clamp(0.11 + lossAdd + volAdd + 0.09 * Math.max(0, 1.0 - (m && m.foreign !== undefined ? m.foreign : 1)) + 0.05 * (1 - (U && U.reach !== undefined ? U.reach : 1) / 1.25), 0.06, 0.34);
 }
 function mlWeights(s, pain) { // веса кластеров; при спаде доходов в B2C бюджетный кластер тяжелеет за счёт премиального
   const cl = ML_CLUSTERS[s], sh = s === 'c' ? Math.min(0.15, pain * 0.4) : 0;
-  return cl.map((k, i) => ({ w: i === 0 ? k.w + sh : i === cl.length - 1 ? k.w - sh : k.w, alphaP: k.alphaP, betaQ: k.betaQ, betaB: k.betaB, u0: k.u0 }));
+  const w = cl.map((k, i) => (i === 0 ? k.w + sh : i === cl.length - 1 ? Math.max(0.05, k.w - sh) : k.w));
+  const tot = sum(w) || 1; // нормировка: сумма весов кластеров строго 1.0
+  return cl.map((k, i) => ({ w: w[i] / tot, alphaP: k.alphaP, betaQ: k.betaQ, betaB: k.betaB, u0: k.u0 }));
 }
 const BRAND_TOOLS = {
   brandbook: { n: 'Разработка и продвижение бренд-бука', kind: 'once', cost: 4.5, aw: 0.03, loy: 0.03, inf: 'узнаваемость и лояльность ↑ (разово, навсегда)' },
@@ -673,7 +691,7 @@ const MEASURES = {
   qcOp1: { g: 'qcOp', n: 'Увеличение количества осмотров линии', kind: 'rec', cost: 4, eff: { opDetect: 0.1 }, inf: 'выявление дефектов в производстве ↑ → брак у потребителя ↓' },
   qcOp2: { g: 'qcOp', n: 'Производство замеров', kind: 'rec', cost: 2, eff: { opDetect: 0.12 }, inf: 'выявление дефектов в производстве ↑' },
   qcOp3: { g: 'qcOp', n: 'Совершенствование технологии межоперационного контроля', kind: 'once', cost: 0, up: 7.5, eff: { opDetect: 0.15 }, inf: 'выявление дефектов ↑↑ (постоянные затраты)' },
-  qcOp4: { g: 'qcOp', n: 'Опросы на производственных участках', kind: 'rec', cost: 1.1, costPct: 0.015, eff: { opDetect: 0.06, productivity: 0.04, attr: -0.08 }, inf: 'выявление дефектов ↑; производительность ↑; текучесть ↓ (опросы на участках — MIT Sloan 2025)' },
+  qcOp4: { g: 'qcOp', n: 'Опросы на производственных участках', kind: 'rec', cost: 1.1, costPct: 0.036, eff: { opDetect: 0.06, productivity: 0.06, attr: -0.10 }, inf: 'выявление дефектов ↑; производительность ↑; текучесть ↓ (опросы на участках — MIT Sloan 2025)' },
   qcOp5: { g: 'qcOp', n: 'Анализ причин возникновения брака', kind: 'rec', cost: 3, eff: { prodDefect: -0.15 }, inf: 'возникновение брака в производстве ↓' },
   qcOp6: { g: 'qcOp', n: 'Повторное обследование партий продукции', kind: 'rec', cost: 2, eff: { opDetect: 0.1 }, inf: 'выявление дефектов ↑' },
   // устранение дефектов
@@ -765,7 +783,7 @@ const MEASURES = {
   ccStandards: { g: 'culture', n: 'Разработка профстандартов', kind: 'once', cost: 16, aff: { ped: 0.8, ind: 0.5, fam: 0.4 }, inf: 'культура ↑ постоянно' },
   ccGuide: { g: 'culture', n: 'Путеводитель по организации', kind: 'rec', cost: 5.3, aff: { ped: 0.5, ind: 0.4, fam: 0.4 }, inf: 'культура ↑' },
   ccFlex: { g: 'culture', n: 'Индивидуальные рабочие графики', kind: 'rec', cost: 3.1, aff: { ped: 0, ind: 1, fam: 0.3 }, inf: 'индивидуалистская культура ↑↑' },
-  ccRemote: { g: 'culture', n: 'Возможность удалённой работы', kind: 'rec', cost: 10.4, aff: { ped: 0, ind: 0.9, fam: 0.2 }, eff: { attr: -0.08, productivity: -0.02 }, inf: 'индивидуалистская культура ↑↑; текучесть ↓; производительность ↓ (координация)' },
+  ccRemote: { g: 'culture', n: 'Возможность удалённой работы', kind: 'rec', cost: 10.4, aff: { ped: 0, ind: 0.9, fam: 0.2 }, eff: { attrWhite: -0.18, adminSave: -0.08 }, inf: 'гибридный режим: текучесть ИТР и АУП ↓ (−18%), административные издержки ↓ (−8%); выработка цеховых рабочих не страдает (Bloom et al., 2024)' },
   ccAntiBur: { g: 'culture', n: 'Дни «антибюрократии»', kind: 'rec', cost: 3.3, aff: { ped: 0.1, ind: 0.3, fam: 1 }, inf: 'семейная культура ↑↑' },
   ccMedia: { g: 'culture', n: 'Корпоративные СМИ', kind: 'rec', cost: 3.2, aff: { ped: 0.3, ind: 0.2, fam: 0.9 }, inf: 'семейная культура ↑' },
   ccEvents: { g: 'culture', n: 'Корпоративные праздники и спорт', kind: 'rec', cost: 7.7, aff: { ped: 0.2, ind: 0.2, fam: 1 }, inf: 'семейная культура ↑↑' },
@@ -950,22 +968,30 @@ const AR_SALE_NP = { p: 0.15, s: 0.3 }; // дисконт при продаже 
 // ---------- v5: научно обоснованные модели (параметры) ----------
 const MODEL = {
   // Нормированный адсток по классам инструментов (Broadbent, 1979; Koyck): S_t = (1 − λ)·press_t + λ·S_{t−1}
-  adstock: { brand: 0.28, mid: 0.12, perf: 0.04 },
+  adstock: { brand: 0.28, mid: 0.10, perf: 0.01 },   // базовые 6-месячные коэффициенты (в квартальном режиме — pow(λ, tf))
   // Отклик на рекламу: калиброванная кривая Хилла 1 + max·S^γ / ((K·adRef)^γ + S^γ) (ADBUDG, Little, 1970; Shapiro et al.)
-  adbudg: { max: 0.38, gamma: 1.25, K: 2.0 },
+  adbudg: { max: 0.26, gamma: 1.25, K: 2.0 },
   // Референтная цена (Kalyanaram & Winer, 1995; теория перспектив Канемана–Тверски): потери весят больше выигрышей
   refPrice: { w: 0.6, c: { loss: 0.9, gain: 0.4 }, b: { loss: 0.5, gain: 0.25 } },
   // Обобщённая модель диффузии Басса (Bass, 1969; Bass, Krishnan & Jain, 1994) для новых рынков; за полугодие
-  bass: { B: { p: 0.012, q: 0.09, M: 14, N0: 0.16, repl: 0.05, bP: 0.8, bA: 0.12 }, C: { p: 0.008, q: 0.13, M: 22, N0: 0.06, repl: 0.03, bP: 1.0, bA: 0.15 } },
+  bass: { B: { p: 0.012, q: 0.09, M: 14, N0: 0.16, repl: 0.11, bP: 0.8, bA: 0.12 }, C: { p: 0.008, q: 0.13, M: 22, N0: 0.06, repl: 0.09, bP: 1.0, bA: 0.15 } },
   // Кривая опыта (Wright, 1936; BCG): затраты труда × (кумулятивный выпуск)^log2(PR)
   learning: { A: 0.97, B: 0.9, C: 0.85, floor: 0.62 },
   // Стоимость капитала: CAPM с бетой долга по Майлзу — Эззеллу; динамическая ERP (Damodaran) = erp + ebpK·EBP; долгосрочная безрисковая = rfReal + инфляция
   capm: { erp: 0.044, ebpK: 0.5, rfReal: 0.025, beta: { A: 0.9, B: 1.15, C: 1.45 } },
   // Макро: кривая IS + нелинейная Inv-L NKPC (Benigno & Eggertsson) + пороговое внимание к инфляции (Pfäuti)
   // + инерционное правило Тейлора (Taylor, 1993); шоки — стандартизированный Student-t (df = 5)
-  macro: { piTarget: 0.035, rStar: 0.02, isRho: 0.62, isA: 0.32, isEbp: 0.70, ebp0: 0.0085, sdD: 0.020,
-    yKink: 0.02, nkRho: 0.45, nkExp: 0.55, nkY: 0.06, nkTight: 0.28, nkConst: -0.00265, sdS: 0.0055,
-    attnLo: 0.20, attnHi: 0.45, attnBand: 0.015, attnDecay: 0.65, aPi: 0.5, aY: 0.5, smooth: 0.65, sdRate: 0.003 },
+  macro: { piTarget: 0.035, rStar: 0.02, isRho: 0.62, isA: 0.32, isEbp: 0.70, ebp0: 0.0085, sdD: 0.020, uStar: 0.045, okun: 0.50,
+    nkRho: 0.45, nkExp: 0.55, nkY: 0.05, nkTheta: 0.014, nkConst: -0.00265, sdS: 0.0055, trendAmpK: 3.0,
+    attnLo: 0.18, attnHi: 0.38, attnUp: 0.012, attnDecay: 0.70, aPi: 0.5, aY: 0.5, smooth: 0.65, sdRate: 0.003,
+    inflLo: 0.005, inflHi: 0.105, ebpRho: 0.45, ebpSd: 0.004, garchOmega: 0.15, garchAlpha: 0.10, garchGamma: 0.18, garchBeta: 0.66, varLo: 0.0009, varHi: 0.0625 },
+  // квартальная макромодель (3 мес. / ход) — отдельная калибровка
+  macroQ: { piTarget: 0.01735, rStar: 0.02, isRho: 0.79, isA: 0.18, isEbp: 0.39, ebp0: 0.0085, sdD: 0.0155, uStar: 0.045, okun: 0.50,
+    nkRho: 0.60, nkExp: 0.40, nkY: 0.025, nkTheta: 0.007, nkConst: -0.00237, sdS: 0.0028, trendAmpK: 6.0,
+    attnLo: 0.18, attnHi: 0.38, attnUp: 0.006, attnDecay: 0.84, aPi: 0.5, aY: 0.5, smooth: 0.80, sdRate: 0.0022,
+    inflLo: 0.002, inflHi: 0.055, ebpRho: 0.67, ebpSd: 0.0031, garchOmega: 0.10, garchAlpha: 0.07, garchGamma: 0.12, garchBeta: 0.77, varLo: 0.0004, varHi: 0.0324 },
+  // секторальная цикличность спроса (Best, Born & Menkhoff, ECONtribute DP 394, 2026)
+  cycEta: { A: { c: 1.4, b: 1.6, g: -0.15 }, B: { c: 1.9, b: 2.2, g: -0.15 }, C: { c: 2.2, b: 2.6, g: -0.15 } },
   // Одноиндексная модель Шарпа (1963): доходность = μ + β·рынок + ε; облигации — дюрация
   secBeta: { blue: 0.9, second: 1.35, fund: 0.95, gov: 0, corp: 0.1 }, mktSd: 0.07, duration: { gov: 3, corp: 2.5 },
   // Частичная адаптация дивидендов Линтнера (Lintner, 1956): ожидание D* = D_{t−1} + s·(target·ЧП − D_{t−1})
@@ -985,45 +1011,63 @@ const REAL = {
   priceAdj: 0.5,          // скорость подстройки рыночной цены к внутренней стоимости
   surprise: 0.15,         // реакция цены на неожиданность прибыли
   season: { A: [1.15, 0.85], B: [0.95, 1.05], C: [1.05, 0.95] }, // сезонность B2C: I и II полугодие
+  seasonQ: { A: [0.94, 0.94, 1.04, 1.08], B: [0.91, 0.95, 1.07, 1.07], C: [0.90, 0.98, 1.00, 1.12] }, // 4-квартальная сезонность, среднее по году = 1.000
 };
 
 /* ===== Корпорация v2 — состояние, решения по умолчанию, вспомогательные функции ===== */
 'use strict';
 
 // нейтральная ключевая ставка в стационарном состоянии (r* + годовая целевая инфляция)
-const neutralRate = () => MODEL.macro.rStar + (Math.pow(1 + MODEL.macro.piTarget, 2) - 1);
+// ---------- универсальные временные хелперы: шаг симуляции 3 или 6 месяцев ----------
+const stepMonthsOf = (st) => (st && st.stepMonths === 3 ? 3 : 6);
+const ppyOf = (st) => 12 / stepMonthsOf(st);   // периодов в году: 2 (полугодие) или 4 (квартал)
+const dtOf = (st) => 1 / ppyOf(st);            // доля года в периоде: 0,5 или 0,25
+const tfOf = (st) => 2 / ppyOf(st);            // множитель полугодовых потоков: 1,0 или 0,5
+const daysOf = (st) => 30 * stepMonthsOf(st);  // дней в периоде: 180 или 90
+const decayStep = (rate6m, tf) => 1 - Math.pow(1 - clamp(rate6m, 0, 0.9999), tf);
+const periodFromHalf = (tH, tf) => 1 + Math.round((tH - 1) / tf);
+function ttmSum(c, curRep, fn, ppy) { const arr = []; if (curRep) arr.push(fn(curRep)); for (let i = c.history.length - 1; i >= 0 && arr.length < ppy; i--) arr.push(fn(c.history[i])); return arr.length ? (arr.length === ppy ? sum(arr) : avg(arr) * ppy) : 0; }
+const neutralRate = (st) => { const MM = stepMonthsOf(st) === 3 ? MODEL.macroQ : MODEL.macro; return MM.rStar + (Math.pow(1 + MM.piTarget, ppyOf(st)) - 1); };
+function seasonFactor(st, p, period) { const ppy = ppyOf(st); const arr = ppy === 4 ? REAL.seasonQ[p] : REAL.season[p]; return arr ? arr[(Math.max(1, period) - 1) % ppy] : 1; }
 function genMacro(state, period) {
   const rng = mulberry32(state.seed * 7 + period * 101);
   const prev = state.macro;
-  const MM = MODEL.macro;
-  const piT = MM.piTarget, piTAnn = Math.pow(1 + piT, 2) - 1, rStar = MM.rStar;
+  const ppy = ppyOf(state), tf = tfOf(state);
+  const MM = stepMonthsOf(state) === 3 ? MODEL.macroQ : MODEL.macro;
+  const piT = MM.piTarget, piTAnn = Math.pow(1 + piT, ppy) - 1, rStar = MM.rStar;
   const inflPrev = prev ? prev.infl : piT, piExpPrev = prev && prev.piExp !== undefined ? prev.piExp : piT, yGapPrev = prev && prev.yGap !== undefined ? prev.yGap : 0;
   const ebpPrev = prev && prev.ebp !== undefined ? prev.ebp : MM.ebp0;          // премия облигаций: прошлая и текущая
   const attnPrev = prev && prev.attn !== undefined ? prev.attn : MM.attnLo;    // внимание к инфляции: «ракеты и перья»
-  const refiPrev = prev ? prev.refi : neutralRate(); // старт — в стационарном состоянии, без смещения
-  const mktVar = state.nextMktVar !== undefined && state.nextMktVar !== null ? state.nextMktVar : MODEL.mktSd * MODEL.mktSd; // GARCH(1,1), старт 0,07²
+  const refiPrev = prev ? prev.refi : neutralRate(state); // старт — в стационарном состоянии, без смещения
+  const mktVar = state.nextMktVar !== undefined && state.nextMktVar !== null ? state.nextMktVar : MODEL.mktSd * MODEL.mktSd * tf; // GARCH(1,1), старт 0,07²
   // шоки спроса и предложения
   const zD = studentT(rng, 5), zS = studentT(rng, 5);
   // кривая IS: разрыв выпуска (в стационарном состоянии среднее равно нулю)
-  const rRealPrev = refiPrev - (Math.pow(1 + piExpPrev, 2) - 1);
+  const rRealPrev = refiPrev - (Math.pow(1 + piExpPrev, ppy) - 1);
   const yGap = clamp(MM.isRho * yGapPrev - MM.isA * (rRealPrev - rStar) - MM.isEbp * (ebpPrev - MM.ebp0) + MM.sdD * zD, -0.15, 0.15);
   const purch = clamp(1 + yGap, 0.85, 1.15);
   // нелинейная Inv-L NKPC: выше порога перегрева инфляция ускоряется
-  const tight = Math.max(0, yGap - MM.yKink);
-  const asymS = zS > 0 ? 1.25 : 0.75;            // асимметричный перенос шоков предложения (BoE SWP 1107; NBER w34666)
-  const sdMult = (1.0 + 0.25 * Math.min(2.0, Math.abs(zS)) + (yGap > MM.yKink ? 0.35 : 0.0)) * asymS;
-  const infl = clamp(MM.nkRho * inflPrev + MM.nkExp * piExpPrev + MM.nkY * yGap + MM.nkTight * tight + MM.nkConst + sdMult * MM.sdS * zS, 0.005, 0.095);
+  // кривая Бевериджа: макро-безработица и напряжённость рынка труда
+  const uRate = clamp(MM.uStar - MM.okun * yGap, 0.022, 0.12);
+  const thetaM = clamp(Math.pow(MM.uStar / uRate, 2), 0.35, 2.80);
+  const tight = Math.max(0, thetaM - 1.0);
+  // асимметричный наклон спроса и тренд-зависимый перенос шоков предложения (Bunn et al., 2026)
+  const demSlope = MM.nkY * (yGap > 0 ? 1.2 : 0.5) * yGap;
+  const trendAmp = 1.0 + MM.trendAmpK * Math.max(0, inflPrev - piT);
+  const asymS = zS > 0 ? 1.30 * trendAmp : 0.55;
+  const sdMult = (1.0 + 0.20 * Math.min(2.0, Math.abs(zS)) + (thetaM > 1.0 ? 0.25 : 0.0)) * asymS;
+  const infl = clamp(MM.nkRho * inflPrev + MM.nkExp * piExpPrev + demSlope + MM.nkTheta * tight + MM.nkConst + sdMult * MM.sdS * zS, MM.inflLo, MM.inflHi);
   // пороговое внимание к инфляции: ожидания сильнее реагируют при отклонении от цели
-  const attnTgt = Math.abs(infl - piT) > MM.attnBand ? MM.attnHi : MM.attnLo;
+  const attnTgt = (infl - piT) > MM.attnUp ? MM.attnHi : MM.attnLo; // асимметричный верхний порог внимания (Pfäuti, 2026)
   const attn = attnTgt >= attnPrev ? attnTgt : MM.attnDecay * attnPrev + (1 - MM.attnDecay) * attnTgt;
   const piExp = (1 - attn) * piT + attn * infl;
   // инерционное правило Тейлора
-  const piAnn = Math.pow(1 + infl, 2) - 1;
+  const piAnn = Math.pow(1 + infl, ppy) - 1;
   const iStar = rStar + piAnn + MM.aPi * (piAnn - piTAnn) + MM.aY * yGap;
   const refi = clamp(MM.smooth * refiPrev + (1 - MM.smooth) * iStar + MM.sdRate * stdNorm(rng), 0.03, 0.22);
   // избыточная премия облигаций (Gilchrist — Zakrajšek) и макро-фактор для кредитного риска
   const zE = stdNorm(rng);
-  const ebp = clamp(0.45 * ebpPrev + 0.55 * (0.0065 - 0.18 * yGap + 0.35 * Math.max(0, Math.sqrt(mktVar) - MODEL.mktSd)) + 0.004 * zE, 0, 0.05);
+  const ebp = clamp(MM.ebpRho * ebpPrev + (1 - MM.ebpRho) * (0.0065 - 0.18 * yGap + 0.35 * Math.max(0, Math.sqrt(mktVar / tf) - MODEL.mktSd)) + MM.ebpSd * zE, 0, 0.05);
   const zMacro = clamp(yGap / 0.035, -3, 3);
   const foreign = clamp((prev ? prev.foreign : 1.02) + (rng() - 0.5) * 0.05, 0.9, 1.08);
   const fashion = clamp((prev ? prev.fashion : 0.25) + (rng() - 0.45) * 0.1, 0.05, 0.9);
@@ -1034,7 +1078,7 @@ function genMacro(state, period) {
   const bankDelta = [0, 1, 2].map(() => (rng() - 0.4) * 0.02);
   const news = [], eff = {};
   if (period > 1 && rng() < 0.75) { const n = NEWS_POOL[Math.floor(rng() * NEWS_POOL.length)]; news.push(n.t); Object.assign(eff, n.eff); }
-  return { period, infl, piExp, yGap, purch, refi, refiPrev, mktVar, zMacro, ebp, attn, foreign, fashion, it, inflIdx, wageIdx, matIdx, bankDelta, news, eff };
+  return { period, infl, piExp, yGap, purch, refi, refiPrev, mktVar, zMacro, ebp, attn, uRate, thetaM, foreign, fashion, it, inflIdx, wageIdx, matIdx, bankDelta, news, eff };
 }
 
 const PERSONAS = [
@@ -1073,7 +1117,8 @@ function newCompany(id, name, color, isPlayer, persona) {
     shares: 100, ipoDone: false, publicFloat: 0, sharePrice: 0, divPaidTotal: 0, lastDiv: 0, divPolicy: 'zero', divLockUntil: 0, trust: 1,
     holders: { maj: 0.85, min: 0.05, mgmt: 0.1 }, holdersSat: { maj: 0.6, min: 0.6, mgmt: 0.6 },
     creditScore: 60, cumNP: 0, history: [], projectsDone: 0, maBonus: { ad: 0, rnd: 0 }, maOwned: {}, penaltiesCum: 0,
-    vendorRating: 0.85, lastSalary: { wrk: 1, eng: 1, mgr: 1 }, peadCarry: 0, maIntegLeft: 0, maPendingBonus: { ad: 0, rnd: 0, aw: 0 },
+    vendorRating: 0.85, lastSalary: { wrk: 1, eng: 1, mgr: 1 }, lastNomWage: { wrk: 55, eng: 85, mgr: 120 }, interestCarry: 0,
+    peadCarry: 0, maIntegLeft: 0, maPendingBonus: { ad: 0, rnd: 0, aw: 0 },
     lastSegShare: { A: { c: 0, b: 0, g: 0 }, B: { c: 0, b: 0, g: 0 }, C: { c: 0, b: 0, g: 0 } },
   };
   c.retained = r2(assetsTotal(c) - liabTotal(c) - c.capital - c.reserveCap);
@@ -1195,18 +1240,18 @@ function needStaff(c, d, mo) {
 
 function bankRate(state, c, bank, kind, collCover) {
   const m = state.macro;
-  // качественная маржа по качеству заёмщика вместо тройного счёта риска в ставке
-  const relAdj = clamp(0.020 - 0.015 * (c.creditScore - 50) / 50, 0.005, 0.035);
+  // операционно-отношенческая маржа: без дублирования PD (он учитывается один раз — в elSpread)
+  const relAdj = clamp(0.011 - 0.007 * (c.creditScore - 50) / 50, 0.004, 0.018);
   let base = m.refi + relAdj + m.bankDelta[bank] - (c.deputies.cfo ? 0.01 : 0) - (c.decisions && c.decisions.finance.rks === bank ? 0.005 : 0);
-  base -= clamp(collCover || 0, 0, 1.5) * 0.008;
-  base += (c.covWaiver ? 0.015 : 0) + (c.covenantBreach ? 0.010 : 0) + ((c.distress || 0) > 0 ? 0.025 : 0); // маркап дистресс-заёмщиков (Dou et al. 2026)
-  // ожидаемые потери по Фраю — Джейкобсу: процикличные PD и LGD + избыточная премия облигаций
+  // залог работает единожды — через снижение LGD, а не отдельной скидкой
   const pdPiT = c.pdPiT !== undefined && c.pdPiT !== null ? c.pdPiT : clamp(c.pd || 0, 0, 0.4), lgdFJ = c.lgdFJ !== undefined && c.lgdFJ !== null ? c.lgdFJ : MODEL.lgd;
   const lgdEff = lgdFJ * (1 - clamp((collCover || 0) * 0.40, 0, 0.60));
-  const elSpread = Math.min(0.14, (pdPiT * lgdEff) / Math.max(0.55, 1 - pdPiT * 0.5)) + (m.ebp || 0);
-  base += elSpread;
-  if (kind === 'lt') return clamp(base + 0.008, 0.03, 0.32);
-  if (kind === 'st') return clamp(base + 0.004, 0.03, 0.32);
+  const elSpread = Math.min(0.12, (pdPiT * lgdEff) / Math.max(0.55, 1 - pdPiT * 0.5)) + (m.ebp || 0);
+  // единая ступень рыночной власти кредиторов (Dou, Wang & Wang, 2026): дистресс важнее ковенанта
+  const distPen = (c.distress || 0) > 0 ? 0.030 : c.covenantBreach ? 0.020 : c.covWaiver ? 0.015 : 0;
+  base += distPen + elSpread + (c.creditPremium || 0); // надбавка кредиторов при ограниченном кредите
+  if (kind === 'lt') return clamp(base + 0.008, 0.03, 0.30);
+  if (kind === 'st') return clamp(base + 0.004, 0.03, 0.30);
   if (kind === 'od') return clamp((m.refi + relAdj + elSpread) * 1.6, 0.08, 0.42);
   if (kind === 'dep') return Math.max(0.02, m.refi - 0.02 + m.bankDelta[bank] * 0.5);
   if (kind === 'bill') return Math.max(0.02, m.refi - 0.01);
@@ -1325,6 +1370,8 @@ function migrateState(st) {
   if (m.attn === undefined || m.attn === null) m.attn = MODEL.macro.attnLo;   // внимание к инфляции
   st.macro = m;
   if (st.laborTheta === undefined) st.laborTheta = 1.0;                    // напряжённость рынка труда
+  if (st.stepMonths === undefined) st.stepMonths = 6;                      // шаг симуляции: 6 (полугодие) или 3 (квартал)
+  if (st.macro) { if (st.macro.uRate === undefined) st.macro.uRate = 0.045; if (st.macro.thetaM === undefined) st.macro.thetaM = 1.0; }
   const nFirms = Math.max(1, st.companies.length);
   for (const c of st.companies) {
     if (!c.wip) c.wip = { A: { units: 0, cost: 0 }, B: { units: 0, cost: 0 }, C: { units: 0, cost: 0 } };
@@ -1333,6 +1380,8 @@ function migrateState(st) {
     if (c.hurdleRate === undefined) c.hurdleRate = null; // инициализируется при первом шаге
     if (c.lastTenderShortRatio === undefined) c.lastTenderShortRatio = 0;
     if (c.vendorRating === undefined) c.vendorRating = 0.85;               // рейтинг поставщика для B2G
+    if (c.interestCarry === undefined) c.interestCarry = 0;               // перенос невычитаемых процентов (лимит 30% EBITDA)
+    if (!c.lastNomWage) { c.lastNomWage = {}; const wIdx = (st.macro && st.macro.wageIdx !== undefined ? st.macro.wageIdx : 1); for (const cat in STAFF) c.lastNomWage[cat] = (WAGE[cat] || 0) * wIdx * ((c.lastSalary && c.lastSalary[cat]) || 1); }
     if (!c.lastSalary) c.lastSalary = { wrk: 1, eng: 1, mgr: 1 };         // предыдущий номинальный оклад (DNWR)
     if (c.peadCarry === undefined) c.peadCarry = 0;                        // дрейф после отчётности
     if (c.maIntegLeft === undefined) c.maIntegLeft = 0;                    // остаток интеграционного лага
@@ -1352,7 +1401,7 @@ function newGame(opts) {
   opts = opts || {};
   const seed = opts.seed || Math.floor(Math.random() * 1e9);
   const state = { version: 7, difficulty: opts.difficulty || 'hard', ratingMode: opts.ratingMode || 'value', divQueue: {}, diff: {}, lastAvgP: {}, seed, period: 1, maxPeriods: opts.maxPeriods || 10, macro: null, companies: [], log: [],
-    secPx: Object.fromEntries(Object.keys(SECURITIES).map((k) => [k, SECURITIES[k].p0])), secHist: {}, deputyTaken: {}, laborTheta: 1.0 };
+    secPx: Object.fromEntries(Object.keys(SECURITIES).map((k) => [k, SECURITIES[k].p0])), secHist: {}, deputyTaken: {}, laborTheta: 1.0, stepMonths: opts.stepMonths || 6 };
   for (const k in state.secPx) state.secHist[k] = [state.secPx[k]];
   SEC_PX = state.secPx;
   state.companies.push(newCompany('P', opts.playerName || 'Моя компания', '#d23a3a', true));
@@ -1454,6 +1503,7 @@ function simulate(state, opts) {
   opts = opts || {};
   const forecast = !!opts.forecast;
   const t = state.period, m = state.macro;
+  const tf = tfOf(state), ppy = ppyOf(state), dt = dtOf(state);
   const rng = mulberry32(state.seed * 13 + t * 977 + (forecast ? 5 : 0));
   const noise = (amp) => (forecast ? 1 : 1 + (rng() - 0.5) * 2 * amp);
   const chance = (p) => (forecast ? p >= 0.5 : rng() < p);
@@ -1499,7 +1549,8 @@ function simulate(state, opts) {
   const R = {};
   // отраслевая напряжённость рынка труда theta: совокупная потребность в рабочих против ёмкости рынка
   const indNeedWrk = sum(state.companies.map((x) => needStaff(x, x.decisions, mods(x, x.decisions)).wrk));
-  const theta = clamp(indNeedWrk / Math.max(1, state.companies.length * 450), 0.5, 2.2);
+  const indTheta = clamp(indNeedWrk / Math.max(1, state.companies.length * 450), 0.5, 2.2);
+  const theta = clamp(0.60 * indTheta + 0.40 * (m.thetaM !== undefined ? m.thetaM : 1.0), 0.45, 2.50); // напряжённость рынка труда с поправкой на кривую Бевериджа
   state.laborTheta = theta;
   // ================= ФАЗА 1: внутренние процессы компаний =================
   for (const c of state.companies) {
@@ -1516,7 +1567,10 @@ function simulate(state, opts) {
     const mo = mods(c, d);
     // инерционная барьерная ставка (Gormsen & Huber): WACC + корпоративный клин, сглаживание 80/20
     { const waccNow = costOfCapital(state, c).wacc, wedge = 0.025 + 0.04 * Math.max(0, ((c.lastRep && c.lastRep.marketShareRev) || 0.16) - 0.15);
-      c.hurdleRate = c.hurdleRate === undefined || c.hurdleRate === null ? waccNow + 0.025 : 0.90 * c.hurdleRate + 0.10 * (waccNow + wedge); c.hurdleWedge = wedge; }
+      const hTgt = waccNow + wedge;
+      if (c.hurdleRate === null || c.hurdleRate === undefined) c.hurdleRate = hTgt;
+      else if (Math.abs(hTgt - c.hurdleRate) > 0.015 || t % (2 * ppy) === 0) c.hurdleRate = 0.25 * c.hurdleRate + 0.75 * hTgt; // порог и обновление раз в два года
+      c.hurdleWedge = wedge; }
     const r = R[c.id] = { cf: {}, cost: {}, notes: c.pendingNote || [], warn: [], prod: {}, avail: {}, q: {}, mo };
     c.pendingNote = [];
     const cf = r.cf, cost = r.cost;
@@ -1577,14 +1631,19 @@ function simulate(state, opts) {
     cf.lease = -(cost.lease || 0);
 
     // --- финансирование в начале периода ---
-    const blockedCredit = c.covenantBreach || (c.distress || 0) > 0;
+    // кредиторский контроль (Ebsim et al., NBER WP 35213, 2026): при нарушении ковенанта — только ограниченный обеспеченный кредит
+    const hardStop = (c.distress || 0) > 0 || c.bankrupt;
+    const limitedCredit = c.covenantBreach && !hardStop;
+    const blockedCredit = hardStop;
+    c.creditPremium = limitedCredit ? 0.02 : 0;
+    if (limitedCredit) r.warn.push('Нарушение ковенанта: кредиторы ограничивают выдачу обеспеченным кредитом до половины залога (+2 п.п. к ставке), дивиденды, выкуп акций и новые сделки запрещены');
     if (blockedCredit && ((+d.finance.stLoan || 0) > 0 || (+d.finance.lt.amount || 0) > 0)) r.warn.push(c.distress ? 'Банки не выдают новые кредиты: у компании просроченная задолженность' : 'Ковенанты нарушены два периода подряд (долг/EBITDA или покрытие процентов) — банки не выдают новые кредиты');
     if (!blockedCredit && c.covWaiver) r.notes.push('Ковенанты нарушены: банк дал временное освобождение (вейвер), ставки +2 п.п.');
-    const stAmt = blockedCredit ? 0 : clamp(+d.finance.stLoan || 0, 0, creditLineLimit(c));
+    const stAmt = blockedCredit ? 0 : (limitedCredit ? Math.min(clamp(+d.finance.stLoan || 0, 0, creditLineLimit(c)), 0.5 * collateralValue(c, d)) : clamp(+d.finance.stLoan || 0, 0, creditLineLimit(c)));
     const collCover = (() => { const debt = sum(c.loans.map((l) => l.principal)) + stAmt + (+d.finance.lt.amount || 0); return debt > 0 ? collateralValue(c, d) / debt : 0; })();
     r.collCover = collCover;
     if (stAmt > 0) { c.stLoan = stAmt; cf.stLoan = stAmt; c.stRate = bankRate(state, c, +d.finance.stBank, 'st', collCover); }
-    const ltReq = blockedCredit ? 0 : +d.finance.lt.amount || 0;
+    const ltReq = blockedCredit ? 0 : (limitedCredit ? Math.min(+d.finance.lt.amount || 0, 0.5 * collateralValue(c, d)) : +d.finance.lt.amount || 0);
     if (ltReq > 0) {
       const lim = ltLoanLimit(c);
       const bk = BANK_P[+d.finance.lt.bank];
@@ -1657,7 +1716,8 @@ function simulate(state, opts) {
     // --- M&A ---
     const tg = d.ma.target;
     const blk = blockerOf(state, c);
-    if (tg !== 'none' && !c.maOwned[tg] && blk) r.warn.push(`Сделка M&A заблокирована владельцем блокирующего пакета (${blk.name}, ${Math.round(blk.share * 100)}%)`);
+    if (tg !== 'none' && !c.maOwned[tg] && (c.covenantBreach || (c.distress || 0) > 0)) r.warn.push('Сделка M&A заблокирована: нарушение ковенанта и кредиторский контроль');
+    else if (tg !== 'none' && !c.maOwned[tg] && blk) r.warn.push(`Сделка M&A заблокирована владельцем блокирующего пакета (${blk.name}, ${Math.round(blk.share * 100)}%)`);
     else if (tg !== 'none' && !c.maOwned[tg]) {
       const T = MA_TARGETS[tg]; const price = T.price * m.inflIdx;
       if (d.ma.audit) add(cost, 'ma', 30 * m.inflIdx);
@@ -1681,7 +1741,7 @@ function simulate(state, opts) {
       c.maOwned[tg] = t; c.projectsDone++;
       r.notes.push(`Приобретена компания: ${T.n}`);
     }
-    if (c.goodwill > 0) { const gi = c.goodwill * 0.03; add(cost, 'goodwill', gi); c.goodwill -= gi; }
+    // гудвил не амортизируется автоматически: обесценение — только по результатам теста IAS 36
 
     // ================= ПЕРСОНАЛ =================
     const ch = c.chars;
@@ -1732,8 +1792,15 @@ function simulate(state, opts) {
     const wrkPrev = c.staff.wrk.n;
     const relW = +d.hr.salary.wrk / Math.max(0.5, mktSal.wrk); // относительная зарплата рабочих
     // жёсткость номинальных зарплат вниз (DNWR; Jo, Dupraz et al. 2025): номинальное снижение оклада цепляется за потолок
-    const nomCut = {};
-    for (const cat in STAFF) { const prevSal = (c.lastSalary && c.lastSalary[cat]) || 1; nomCut[cat] = Math.max(0, prevSal - (+d.hr.salary[cat])) / Math.max(0.5, prevSal); }
+    // жёсткость номинальных зарплат вниз (DNWR; Jo, Dupraz et al. 2025): сравниваем номинальные оклады в рублях,
+    // а не относительный коэффициент — иначе компания наказывается даже при выросшей номинальной зарплате
+    const curNom = {}, nomCut = {}, realWageChg = {};
+    for (const cat in STAFF) {
+      curNom[cat] = WAGE[cat] * m.wageIdx * (+d.hr.salary[cat]);
+      const prevNom = (c.lastNomWage && c.lastNomWage[cat]) || (WAGE[cat] * m.wageIdx * ((c.lastSalary && c.lastSalary[cat]) || 1));
+      nomCut[cat] = Math.max(0, prevNom - curNom[cat]) / Math.max(1, prevNom);
+      realWageChg[cat] = (curNom[cat] / Math.max(1, prevNom)) / (1 + m.infl) - 1;
+    }
     const dnwrProd = Math.max(0.85, 1 - 0.60 * (nomCut.wrk || 0));
     const effWageMult = clamp(1 + 0.22 * Math.log(relW), 0.85, 1.15) * dnwrProd; // зарплаты эффективности (Emanuel & Harrington)
     for (const cat in STAFF) {
@@ -1741,6 +1808,9 @@ function simulate(state, opts) {
       const sat = clamp(0.5 + 1.2 * (+d.hr.salary[cat] - mktSal[cat]) + (cat === 'mgr' ? c.loMgr - 0.6 : ch.lo - 0.6) * 0.5, 0, 1);
       const lo = cat === 'mgr' ? c.loMgr : ch.lo;
       let attr = (0.09 - 0.12 * (sat - 0.5) - 0.1 * (lo - 0.6) - 0.04 * (ch.atm - 0.6)) * (1 + M(mo, 'attr'));
+      if (cat === 'eng' || cat === 'mgr') attr *= (1 + M(mo, 'attrWhite')); // гибридный режим удерживает ИТР и АУП
+      // эрозия реальной зарплаты при всплеске инфляции (Hurst et al., 2026): увольнения job-to-job
+      if (realWageChg[cat] < -0.01 * tf && (+d.hr.salary[cat] / Math.max(0.5, mktSal[cat])) < 1.05) attr += (0.35 + 0.70 * (m.attn !== undefined ? m.attn : 0.18)) * Math.abs(realWageChg[cat] + 0.01 * tf) / tf;
       if (cat === 'wrk') {
         if (nomCut[cat] > 0) { attr += 0.45 * nomCut[cat]; inc('atm', -0.25 * nomCut[cat]); } // снижение оклада бьёт по текучести и атмосфере
         attr *= 1 + 0.8 * Math.max(0, 1 - relW); // отставание оклада от рынка усиливает увольнения
@@ -1789,7 +1859,7 @@ function simulate(state, opts) {
       st.n = n; st.q = q;
       r.staffInfo[cat] = { sat, attr, leavers, fired: fired + strictOut, hired, toHire, need: need[cat], have: n, q, succ, emp: empScore[cat].total };
     }
-    if (!forecast) { c.lastSalary = c.lastSalary || {}; for (const cat in STAFF) c.lastSalary[cat] = +d.hr.salary[cat]; }
+    if (!forecast) { c.lastSalary = c.lastSalary || {}; c.lastNomWage = c.lastNomWage || {}; for (const cat in STAFF) { c.lastSalary[cat] = +d.hr.salary[cat]; c.lastNomWage[cat] = curNom[cat]; } }
     if (+d.hr.strict > 0) { add(cost, 'hrOther', STRICT_COST * m.inflIdx); inc('atm', -0.03 * d.hr.strict); }
     // оценка характеристик
     for (const k in d.hr.assess) if (d.hr.assess[k]) { c.assessed[k] = t; add(cost, 'hrOther', ASSESS_COST * m.inflIdx); }
@@ -2023,9 +2093,16 @@ function simulate(state, opts) {
       const wipShare = clamp(+dp.safety.wip || 0, 0, 0.1);
       const wipMitig = Math.min(breakRate * 0.6, wipShare * 0.45); // НЗП снижает простои с убывающей отдачей
       const downtime = clamp(breakRate + accDowntime - wipMitig, 0, 0.5);
-      cap *= staffRatio * (0.85 + 0.15 * engRatio) * prodMult * (1 - downtime) * areaF;
+      // CES-агрегатор: эластичность замещения σ = 0,6 (ψ = −2/3) вместо произведения факторов
+      const psi = -0.6667;
+      const factorCES = (areaF > 0 && staffRatio > 0) ? Math.pow(0.45 * Math.pow(Math.max(0.05, areaF), psi) + 0.55 * Math.pow(Math.max(0.05, staffRatio), psi), 1 / psi) : 0;
+      cap *= factorCES * (0.85 + 0.15 * engRatio) * prodMult * (1 - downtime);
       cap = Math.floor(cap);
       const plan = dp.plan === null || dp.plan === undefined || dp.plan === '' ? cap : clamp(+dp.plan, 0, cap);
+      // выпуклая штрафная нагрузка сверх 85% загрузки мощностей
+      const util = cap > 0 ? clamp(plan / cap, 0, 1) : 0;
+      const overUtil = Math.max(0, util - 0.85) / 0.15;
+      const wearUtilMult = 1 + 0.40 * overUtil * overUtil, defUtilMult = 1 + 0.25 * overUtil * overUtil, energyUtilMult = 1 + 0.15 * overUtil * overUtil;
       // материалы
       const uv = unitVarCost(state, c, d, p, mo);
       // НЗП: страховой запас полуфабрикатов — актив; изменение актива — денежный поток
@@ -2047,7 +2124,7 @@ function simulate(state, opts) {
         const ct = CONTRACTS[c.contracts[k].type];
         const pFailK = SUPPLIERS[k].fail * ct.fail * (1 - 0.4 * c.partners[k]) * (d.purchase.scheme === 'interval' ? 1.3 : 1);
         if (forecast) lostFrac += w[k] * (0.015 * 0.35 + (1 - 0.015) * pFailK * 0.35 * (1 - 0.45 * (1 - w[k])));
-        else if (commonShock || rng() < pFailK) { const subRelief = commonShock ? 0 : 0.45 * (1 - w[k]); lostFrac += w[k] * 0.35 * (1 - subRelief); }
+        else if (commonShock || rng() < pFailK) { const subRelief = commonShock ? 0 : Math.min(0.75, (0.45 + (c.own['opt_' + k] ? 0.15 : 0) + (d.purchase[k].consult ? 0.08 : 0)) * (1 - w[k])); lostFrac += w[k] * 0.35 * (1 - subRelief); } // видимость цепочки повышает замещение
       }
       const failed = clamp(lostFrac, 0, 0.6);
       r.supLoss = r.supLoss || {}; r.supLoss[p] = failed;
@@ -2073,7 +2150,7 @@ function simulate(state, opts) {
       if (produced < plan * 0.97 && plan > 0) r.warn.push(`${PRODUCTS[p].name}: нехватка сырья — выпуск ${produced} из ${Math.round(plan)}`);
       // брак
       const undetMat = (badKits - caught) / Math.max(1, delivered);
-      const prodDef = clamp(0.025 * (1.4 - 0.6 * c.staff.wrk.q) * (1.2 - 0.4 * ch.dic) * (d.hr.pay === 'piece' ? 1.15 : 1) * (1.25 - 0.25 * condAvg) * (1 + M(mo, 'prodDefect')) + undetMat * 0.8, 0.002, 0.25);
+      const prodDef = clamp(0.025 * (1.4 - 0.6 * c.staff.wrk.q) * (1.2 - 0.4 * ch.dic) * (d.hr.pay === 'piece' ? 1.15 : 1) * (1.25 - 0.25 * condAvg) * defUtilMult * (1 + M(mo, 'prodDefect')) + undetMat * 0.8, 0.002, 0.25);
       const detected = prodDef * opDetect, fixed = detected * fixRate, scrap = detected - fixed;
       const shipDef = prodDef - detected;
       const goodUnits = Math.round(produced * (1 - scrap));
@@ -2081,7 +2158,7 @@ function simulate(state, opts) {
       const rework = produced * fixed * (uv.mat * 0.25) / 1000;
       add(cost, 'quality', rework);
       const unitCost = goodUnits > 0 ? (mrCostNew + uv.energy + uv.disp + laborShare * 1000 / produced) * produced / goodUnits : 0;
-      add(cost, 'energy', produced * (uv.energy + uv.disp) / 1000);
+      add(cost, 'energy', produced * (uv.energy + uv.disp) / 1000 * energyUtilMult);
       // поломки у потребителя
       const breaks = clamp(PRODUCTS[p].breakBase * (1.3 - 0.06 * c.products[p].props.phys) * (1 - 0.3 * (fixRate - 0.3)), 0.005, 0.2);
       r.q[p] = { prodDef, detected, fixed, scrap, shipDef, breaks, matDef };
@@ -2092,17 +2169,25 @@ function simulate(state, opts) {
       // страховой запас ГП
       const reserveFG = Math.round(goodUnits * (+dp.safety.fg || 0));
       const shortfall = Math.max(0, plan - goodUnits);
-      r.avail[p] = Math.max(0, tot - reserveFG + Math.min(reserveFG, shortfall));
-      r.prod[p] = { cap, produced, good: goodUnits, plan, unitCost, uv, laborShare, downtime, breakRate, condAvg };
-      for (const l of lines) { l.cond = Math.max(0.15, l.cond - 0.03 * (dp.shifts || 0) * (c.techs.repair.eq[p] ? 0.75 : 1) * fuelWear); l.age++; }
+      r.avail[p] = Math.max(0, tot - reserveFG + Math.min(reserveFG, shortfall)); // временный откат: буфер ГП не выходит на рынок
+      r.fgCover = reserveFG > 0 ? clamp((tot - shortfall) / reserveFG, 0, 1) : 1; // покрытие целевого буфера
+      r.prod[p] = { cap, produced, good: goodUnits, plan, unitCost, uv, laborShare, downtime, breakRate, condAvg, util };
+      for (const l of lines) { l.cond = Math.max(0.15, l.cond - 0.03 * (dp.shifts || 0) * (c.techs.repair.eq[p] ? 0.75 : 1) * fuelWear * wearUtilMult); l.age++; }
       if (laborShare > 0 && produced === 0) add(cost, 'idleLabor', laborShare);
     }
     if (wrkNeedTot <= 1) add(cost, 'idleLabor', r.wagesWrk);
     r.materials = materialsBought;
     // проциклическое сжатие торгового кредита поставщиков (Bocola & Bornstein)
-    const tcTight = clamp(1 - 8 * Math.max(0, (m.ebp !== undefined ? m.ebp : 0.0085) - 0.015) - Math.max(0, (50 - c.creditScore) / 100) - (c.distress ? 0.5 : 0), 0.25, 1.0);
-    const payDaysAvg = sum(Object.keys(w).map((k) => w[k] * Math.max(+d.purchase[k].pay || 0, CONTRACTS[c.contracts[k].type].pay))) * tcTight;
-    if (tcTight < 0.85 && payDaysAvg > 0) r.warn.push(`Поставщики сокращают отсрочку платежа: ${Math.round(payDaysAvg)} дн.`);
+    // погруппное сжатие торгового кредита: чувствительность к премии облигаций разная по типам поставщиков (Bocola & Bornstein, 2026)
+    const supEbpSens = { giant: 0.5, small: 1.3, intl: 1.0 };
+    let tcWorst = 1;
+    const payDaysAvg = sum(Object.keys(w).map((k) => {
+      const partShield = 1 - 0.45 * (c.partners[k] || 0);
+      const tcK = clamp(1 - 8 * (supEbpSens[k] !== undefined ? supEbpSens[k] : 1) * partShield * Math.max(0, (m.ebp !== undefined ? m.ebp : 0.0085) - 0.015) - Math.max(0, (50 - c.creditScore) / 100) * partShield - (c.distress ? 0.5 : 0), 0.25, 1.0);
+      if (tcK < tcWorst) tcWorst = tcK;
+      return w[k] * Math.max(+d.purchase[k].pay || 0, CONTRACTS[c.contracts[k].type].pay) * tcK;
+    }));
+    if (tcWorst < 0.85 && payDaysAvg > 0) r.warn.push(`Поставщики сокращают отсрочку платежа: ${Math.round(payDaysAvg)} дн.`);
     cf.materials = -materialsBought * (1 - payDaysAvg / 180);
     c.payables += materialsBought * payDaysAvg / 180;
     cf.energy = -(cost.energy || 0);
@@ -2150,10 +2235,18 @@ function simulate(state, opts) {
     for (const s of SKEYS) {
       const pref = P.basePrice * m.inflIdx;
       const effE = (m.eff[p] || 1) * (m.eff[s] || 1);
-      const credAdj = s === 'c' ? clamp(1 - (m.refi - neutralRate()) * 1.5, 0.85, 1.05) : 1;
+      // секторальная цикличность спроса и вогнутая чувствительность B2B к ставкам (Best, Born & Menkhoff, 2026; Bilbiie & Tambalotti, 2026)
+      const yG = m.yGap !== undefined ? m.yGap : (m.purch - 1);
+      const cycMult = clamp(1 + MODEL.cycEta[p][s] * yG, 0.70, 1.35);
+      const dr = m.refi - neutralRate(state);
+      const dEbp = (m.ebp !== undefined ? m.ebp : MODEL.macro.ebp0) - MODEL.macro.ebp0;
+      let finMult = 1;
+      if (s === 'c') finMult = clamp(1 - dr * 1.5 - dEbp * 1.2, 0.82, 1.08);
+      else if (s === 'b') { const rateEff = -Math.sign(dr) * 0.035 * Math.log(1 + Math.abs(dr) * 100) / Math.log(2); finMult = clamp(1 + rateEff - dEbp * 3.0, 0.78, 1.12); }
+      const credAdj = 1;
       const growthIdx = MODEL.bass[p] && state.diff && state.diff[p] ? state.diff[p].idx : Math.pow(1 + P.growth, t - 1);
       const seas = (REAL.season[p] || [1, 1])[t % 2 === 1 ? 0 : 1] * (s === 'g' ? 1 : 1);
-      const baseUnits = P.base[s] * growthIdx * m.purch * m.foreign * effE * credAdj * (s === 'c' ? seas : 1 + (seas - 1) * 0.4) * (p === 'A' && s !== 'g' ? 1 - switchLossOf(state) : 1);
+      const baseUnits = P.base[s] * growthIdx * cycMult * finMult * m.foreign * effE * (s === 'c' ? seas : 1 + (seas - 1) * 0.4) * (p === 'A' && s !== 'g' ? 1 - switchLossOf(state) : 1);
       const players = s === 'g' ? offering.filter((c) => c.decisions.prod[p].tender && +c.decisions.prod[p].tenderVol > 0) : offering;
       const avgQ = players.length ? avg(players.map((c) => qs[c.id][s])) : 1;
       const attr = {}; let sumA = 0, sumAP = 0;
@@ -2196,7 +2289,7 @@ function simulate(state, opts) {
         const prevS = pr.adstPrev[s] && typeof pr.adstPrev[s] === 'object' ? pr.adstPrev[s] : null, curS = {};
         let stock = 0, digStock = 0;
         for (const cls of ['brand', 'mid', 'perf']) {
-          const lam = MODEL.adstock[cls], cur = clsP[cls] * (1 + M(mo, 'adEff')), curD = clsD[cls] * (1 + M(mo, 'adEff'));
+          const lam = Math.pow(MODEL.adstock[cls], tf), cur = clsP[cls] * (1 + M(mo, 'adEff')), curD = clsD[cls] * (1 + M(mo, 'adEff')); // тот же период полураспада в обоих режимах
           const Sv = prevS ? (1 - lam) * cur + lam * (prevS[cls] || 0) : cur, Sd = prevS ? (1 - lam) * curD + lam * (prevS[cls + 'D'] || 0) : curD;
           curS[cls] = Sv; curS[cls + 'D'] = Sd; stock += Sv; digStock += Sd;
         }
@@ -2219,7 +2312,8 @@ function simulate(state, opts) {
           const lnRest = Math.log(chanTerm * adTerm * rndTerm * warTerm * credTerm * posTerm);
           // инерция выбора и издержки переключения: прошлая доля фирмы в сегменте (Pakes et al. 2026)
           const prevSh = (c.lastSegShare && c.lastSegShare[p] && c.lastSegShare[p][s] !== undefined) ? c.lastSegShare[p][s] : (c.products[p].unlocked ? 1 / Math.max(1, state.companies.length) : 0);
-          const inert = (s === 'b' ? 0.85 : 0.45) * prevSh;
+          const inertBase = (s === 'b' ? 0.35 : 0.18) * (1 - 0.35 * (m.it || 0.25)); // инерция слабеет с цифровизацией
+          const inert = inertBase * prevSh;
           at.u = clusters.map((k) => -k.alphaP * P.kMult * lnP + refUtil + k.betaQ * lnQ + k.betaB * lnB + lnRest + inert);
         }
         sumA += A; sumAP += A * attrPrice;
@@ -2264,7 +2358,7 @@ function simulate(state, opts) {
           let x = rng() * tot, win = cand[cand.length - 1]; for (const c of cand) { x -= w(c); if (x <= 0) { win = c; break; } }
           const q = Math.min(cap[win.id], lot); market[p].seg[s].demand[win.id] += q; cap[win.id] -= q; won[win.id] += 1;
         }
-        market[p].seg[s].lots = lots; market[p].seg[s].won = won;
+        market[p].seg[s].lots = lots; market[p].seg[s].won = won; market[p].seg[s].nQual = qualified.length;
         for (const c of players) R[c.id].tenderWon = Object.assign(R[c.id].tenderWon || {}, { [p]: { won: won[c.id], lots } });
       }
     }
@@ -2435,14 +2529,15 @@ function simulate(state, opts) {
     totalRev[c.id] = revenue;
     if (r.tenderShort) { add(cost, 'penalties', r.tenderShort); }
     // проклятие победителя: скрытый перерасход при агрессивном демпинге в тендерах (Bain 2024)
-    for (const p of PKEYS) { if (!c.products[p].unlocked) continue; const td = +d.prod[p].tenderDump || 0; if (td > 0.15 && segRev[p].g > 0) add(cost, 'penalties', segRev[p].g * 0.18 * (td - 0.15) / 0.15); }
+    for (const p of PKEYS) { if (!c.products[p].unlocked) continue; const td = +d.prod[p].tenderDump || 0; const nQual = (market[p] && market[p].seg.g && market[p].seg.g.nQual) || 1; if (td > 0.08 && segRev[p].g > 0) { const complexW = { A: 0.08, B: 0.14, C: 0.22 }[p] || 0.10; const compMult = clamp(0.7 + 0.15 * Math.max(0, nQual - 2), 0.7, 1.4); add(cost, 'penalties', segRev[p].g * complexW * compMult * (td - 0.08) / 0.22); } }
     for (const p of PKEYS) if (c.products[p].unlocked) c.lastPrice[p] = +d.prod[p].price;
     // общие и административные
     // кризисная инерция WMS: в рецессии накопленная практика замедляет административные издержки
+    // в кризис зрелый WMS, наоборот, снижает административные издержки (Lamorgese et al., Management Science 2024)
     let wmsCrisis = 1;
-    if (m.yGap < -0.04 && c.wms) { const wn = clamp((avg(Object.values(c.wms)) - 0.4) / 0.6, 0, 1); if (wn > 0.5) wmsCrisis = 1 + 0.08 * wn; }
+    if (m.yGap < -0.03 && c.wms) { const wn = clamp((avg(Object.values(c.wms)) - 0.4) / 0.6, 0, 1); if (wn > 0.5) wmsCrisis = 1 - 0.06 * wn; }
     const maInteg = (c.maIntegLeft || 0) > 0 ? 1.04 : 1; // незавершённая интеграция удорожает администрирование
-    add(cost, 'admin', 30 * m.inflIdx * (1.2 - 0.3 * c.staff.mgr.q) * r.adminDisrupt * wmsCrisis * maInteg);
+    add(cost, 'admin', 30 * m.inflIdx * (1.2 - 0.3 * c.staff.mgr.q) * r.adminDisrupt * wmsCrisis * maInteg * (1 + M(mo, 'adminSave')) * (c.covenantBreach ? 0.96 : 1)); // кредиторы принудительно дисциплинируют расходы
     if (!forecast && (c.maIntegLeft || 0) > 0) c.maIntegLeft -= 1;
     add(cost, 'salesDept', 15 * m.inflIdx);
     // РКО
@@ -2511,7 +2606,7 @@ function simulate(state, opts) {
       else if (contract === 'firm') { px = pMin; fee *= 1.8; }
       else { px = pMin; placed = clamp(Math.pow(demandPx / pMin, 3), 0.1, 1); }
       // недооценка IPO (Ritter 2025): размещение проходит с дисконтом к рыночной оценке
-      const underpricing = ipoUnderpricing(m, U);
+      const underpricing = ipoUnderpricing(m, U, c, state);
       const pxOffer = px * (1 - underpricing);
       const gross = newShares * placed * pxOffer;
       const rsCost = [0, 5, 15, 30][+ip.roadshow || 0] * m.inflIdx;
@@ -2554,14 +2649,35 @@ function simulate(state, opts) {
     // P&L
     const opex = sum(Object.keys(cost).filter((k) => !['interest', 'energy'].includes(k)).map((k) => cost[k]));
     const gross = revenue - cogs;
-    const ebit = gross - opex + (r.assetGain || 0);
-    const ebt = ebit - (cost.interest || 0) + finInc;
+    const ebit0 = gross - opex + (r.assetGain || 0);
+    // тест обесценения гудвила (IAS 36): возмещаемая стоимость против балансового капитала
+    let giImp = 0;
+    if (c.goodwill > 0) {
+      const recov = fairValue(state, c, { np: ebit0 * (1 - TAXES.income), ebit: ebit0, revenue }).fv;
+      const bookNow = equity(c);
+      if (recov < bookNow * 0.92) { giImp = Math.min(c.goodwill, Math.max(0, bookNow - recov)); if (giImp > 0) { add(cost, 'goodwill', giImp); c.goodwill -= giImp; r.warn.push(`Обесценение гудвила по IAS 36: ${Math.round(giImp)} млн ₽ — возмещаемая стоимость ниже балансового капитала`); } }
+    }
+    const ebit = ebit0 - giImp;
+    const ebt = ebit - (cost.interest || 0) + finInc; // проценты — полный расход независимо от налогового вычета
+    // лимит вычета процентов: 30% EBITDA (EU ATAD / US §163(j))
+    const ebitdaNow = ebit + (cost.depreciation || 0) + (cost.goodwill || 0);
+    const intExp = cost.interest || 0;
+    const intCap = Math.max(0, 0.30 * ebitdaNow);
+    const intDeductBase = Math.min(intExp, intCap);
+    const disallowedInt = Math.max(0, intExp - intCap);
+    const carryRoom = Math.max(0, intCap - intDeductBase);
+    const carryUsed = Math.min(c.interestCarry || 0, carryRoom);
+    c.interestCarry = (c.interestCarry || 0) - carryUsed + disallowedInt;
+    // налог считается по налоговой базе с ограниченным вычетом процентов; перенос убытков — по прежней (неограниченной) базе
+    const taxBase = ebit + (cost.goodwill || 0) - (intDeductBase + carryUsed) + finInc;
     let tax = 0;
     if (ebt < 0) c.lossCarry += -ebt;
     else {
-      const use = d.finance.acceptLoss ? Math.min(c.lossCarry, ebt) : 0;
-      c.lossCarry -= use; tax = (ebt - use) * TAXES.income;
+      const use = d.finance.acceptLoss ? Math.min(c.lossCarry, taxBase) : 0;
+      c.lossCarry -= use; tax = (taxBase - use) * TAXES.income;
     }
+    r.disallowedInt = disallowedInt; r.interestCarry = c.interestCarry; r.effTaxShield = intExp > 0 ? clamp((intDeductBase + carryUsed) / intExp, 0, 1) : 1;
+    if (disallowedInt > 0.5) r.warn.push(`Ограничение вычета процентов (30% EBITDA): ${fm(disallowedInt)} млн ₽ процентов не уменьшили налог и перенесены на будущие периоды`);
     const np = ebt - tax;
     c.taxPayable = (c.taxPayable || 0) + tax; // уплата в следующем периоде
     // резервный капитал
@@ -2655,7 +2771,8 @@ function simulate(state, opts) {
       const pr = c.products[p]; if (!pr.unlocked) continue;
       const spP = promoSpend(state, d.prod[p], p); let press = 0; for (const k in PROMO) press += spP[k] * PROMO[k].eff;
       press *= 1 + M(r.mo, 'adEff');
-      const f = press / (press + PRODUCTS[p].adRef * 2);
+      const digSpend = sum(Object.keys(PROMO).filter((k) => PROMO[k].dig).map((k) => spP[k] || 0));
+      const f = clamp(press / (press + PRODUCTS[p].adRef * 2) + Math.min(0.03, digSpend / (PRODUCTS[p].adRef * tf * 8)), 0, 1); // вклад нижней воронки digital в брендовый поиск
       // забывание бренда: масштаб-зависимое (IJA 2026) — крупный бренд забывается медленнее
       const decay = clamp(0.14 - 0.08 * pr.aw, 0.06, 0.14);
       pr.aw = clamp(pr.aw + 0.25 * (1 - pr.aw) * f - decay * pr.aw, 0, 1);
@@ -2740,15 +2857,24 @@ function fairValue(state, c, curRep = null) {
   const h = c.history;
   const last = h.length ? h[h.length - 1] : null, prev = h.length > 1 ? h[h.length - 2] : null;
   const book = Math.max(0, equity(c));
+  const ppy = ppyOf(state), tf = tfOf(state);
   const np1 = curRep ? curRep.np : (last ? last.np : 50), np2 = curRep ? (last ? last.np : np1) : (prev ? prev.np : np1);
-  const annual = np1 + np2;
   const e1 = curRep ? curRep.ebit : (last ? last.ebit : 75), e2 = curRep ? (last ? last.ebit : e1) : (prev ? prev.ebit : e1);
-  const ebitA = e1 + e2;
-  const gInit = clamp(e2 > 0 ? (e1 - e2) / Math.abs(e2) : 0.04, -0.1, 0.2);
+  // годовые величины — по TTM (2 полугодия или 4 квартала): без «пилы» сезонности
+  const annual = ttmSum(c, curRep, (r) => r.np, ppy) || (np1 + np2);
+  const ebitA = ttmSum(c, curRep, (r) => r.ebit, ppy) || (e1 + e2);
+  // темп роста: сравниваем сопоставимые периоды (год к году), иначе сезонность раскачивает DCF
+  const ebitTTM = ttmSum(c, curRep, (r) => r.ebit, ppy);
+  const hPrev = c.history.slice(Math.max(0, c.history.length - 2 * ppy), Math.max(0, c.history.length - ppy));
+  const ebitPrevTTM = hPrev.length ? (hPrev.length === ppy ? sum(hPrev.map((r) => r.ebit)) : avg(hPrev.map((r) => r.ebit)) * ppy) : 0;
+  let gInit;
+  if (c.history.length >= 2 * ppy) gInit = clamp(ebitPrevTTM > 10 ? (ebitTTM - ebitPrevTTM) / Math.abs(ebitPrevTTM) : 0.04, -0.10, 0.20);
+  else if (c.history.length >= ppy + 1) { const yoy = c.history[c.history.length - ppy - 1], now = c.history[c.history.length - 1]; gInit = clamp(now && yoy && yoy.ebit > 10 ? (now.ebit - yoy.ebit) / Math.abs(yoy.ebit) : 0.04, -0.10, 0.20); }
+  else { const seasNow = seasonFactor(state, 'A', state.period), seasPrev = seasonFactor(state, 'A', Math.max(1, state.period - 1)); const e1d = e1 / (seasNow || 1), e2d = e2 / (seasPrev || 1); gInit = clamp(e2d > 0 ? (e1d - e2d) / Math.abs(e2d) : 0.04, -0.10, 0.20); }
   const k = costOfCapital(state, c), wacc = k.wacc, ke = k.ke;
   // номинально-согласованный DCF (Damodaran): терминальный рост привязан к долгосрочной инфляции
   const piExp = state.macro.piExp !== undefined && state.macro.piExp !== null ? state.macro.piExp : state.macro.infl;
-  const piLongAnn = Math.pow(1 + piExp, 2) - 1, gT = Math.min((1 + piLongAnn) * 1.015 - 1, wacc - 0.025);
+  const piLongAnn = Math.pow(1 + piExp, ppy) - 1, gT = Math.min((1 + piLongAnn) * 1.015 - 1, wacc - 0.025);
   const ic = Math.max(1, equity(c) + k.debt + (c.overdue || 0) - c.cash - c.bills);
   const nopat0 = ebitA * (1 - TAXES.income), roicCur = clamp(nopat0 / ic, 0.03, 0.45);
   let ev = 0, nopat = nopat0, fcff = 0;
@@ -2761,15 +2887,17 @@ function fairValue(state, c, curRep = null) {
   }
   const roicTerm = Math.max(wacc + 0.01, 0.5 * roicCur + 0.5 * wacc);
   ev += Math.max(0, nopat * (1 + gT) * (1 - gT / roicTerm)) / (wacc - gT) / Math.pow(1 + wacc, 5);
-  // динамический мультипликатор P/E: payout × (1 + g) / (ke − g) в коридоре 3,5–16
-  const peDyn = clamp(MODEL.lintner.target * (1 + gT) / Math.max(0.035, ke - gT), 3.5, 16.0);
+  // фундаментальный мультипликатор Гордона с учётом ROE (Damodaran): P/E зависит от отдачи на капитал, а не от payout
+  const roeCur = clamp(annual / Math.max(1, book), 0.04, 0.50);
+  const roeEff = clamp(roeCur, 0.05, 0.50);
+  const peDyn = clamp(((1 - gT / roeEff) * (1 + gT)) / Math.max(0.035, ke - gT), 3.5, 16.0);
   const analog = Math.max(0, annual * peDyn);
   const deferred = sum(PKEYS.map((p) => sum(c.lines[p].map((l) => Math.max(0, 0.75 - l.cond) * (l.cost || 0) * 0.6)))) + Math.max(0, 0.7 - c.building.cond) * c.building.cost * 0.5; // отложенный ремонт
   const netDebt = k.debt + (c.overdue || 0) + (c.taxPayable || 0) - c.cash - c.bills - sum(c.deposits.map((x) => x.amount)) + deferred;
   const dcf = Math.max(0, ev - netDebt);
   // дисконт за неликвидность частной компании (DLOM): до 18% до IPO
   const dlom = c.ipoDone ? 0 : 0.18;
-  return { book, analog, dcf, ev, wacc, ke, gT, roicCur, peDyn, dlom, fv: Math.max(0.7 * book, 0.25 * book + (0.30 * analog + 0.45 * dcf) * (1 - dlom)) }; // нижняя граница — ликвидационная оценка 70% капитала
+  return { book, analog, dcf, ev, wacc, ke, gT, roicCur, roeCur, peDyn, dlom, fv: Math.max(0.7 * book, 0.25 * book + (0.30 * analog + 0.45 * dcf) * (1 - dlom)) }; // нижняя граница — ликвидационная оценка 70% капитала
 }
 
 function advance(state) {
@@ -2836,6 +2964,7 @@ function balanceSheet(c) {
 }
 
 function buildReport(state, c, r, market, shareRev) {
+  const ppy = ppyOf(state), tf = tfOf(state), dt = dtOf(state);
   const t = state.period, m = state.macro, d = c.decisions;
   const b = balanceSheet(c);
   const ta = assetsTotal(c), tl = liabTotal(c), eq = equity(c);
@@ -2910,17 +3039,23 @@ function buildReport(state, c, r, market, shareRev) {
   // Z'-счёт Альтмана для частных компаний (Altman, 1983/2000): зоны > 2,9 — безопасная, 1,23–2,9 — серая, < 1,23 — риск банкротства
   { const X1 = ta > 0 ? ((A1 + A2 + A3) - cl) / ta : 0, X2 = ta > 0 ? (b.retained + b.reserve) / ta : 0, X3 = ta > 0 ? r.ebit * 2 / ta : 0, X4 = tl > 0 ? Math.max(0, eq) / tl : 9.99, X5 = ta > 0 ? r.revenue * 2 / ta : 0;
     ind.z = 0.717 * X1 + 0.847 * X2 + 3.107 * X3 + 0.42 * Math.min(X4, 10) + 0.998 * X5;
-    const pdAltman = 1 / (1 + Math.exp(2.2 * (ind.z - 1.6))); // вероятность дефолта по Z′
+    const pdAltman = 1 / (1 + Math.exp(2.4 * (ind.z - 1.15))); // вероятность дефолта по Z′: Z′=3,0 → 1,2%, 2,0 → 11,5%, 1,23 → 45%, 0,8 → 70%
     // гибридный риск дефолта: naive Merton DTD (Bharath & Shumway) + Z′
     const E_m = Math.max(1, (c.mktPrice || fv.fv / c.shares) * c.shares), F = Math.max(1, b.stLoan + b.overdraft + b.overdue + 0.5 * b.ltLoans);
-    const sigE = clamp(0.28 + 0.15 * Math.min(ind.de, 3), 0.25, 0.85), sigD = 0.05 + 0.25 * sigE, V = E_m + F, sigV = (E_m / V) * sigE + (F / V) * sigD;
-    const dd = (Math.log(V / F) + (0.08 - 0.5 * sigV * sigV)) / sigV, pdMerton = normCDF(-dd);
+    // Merton DTD: дрейф = долгосрочная ставка + премия бизнеса (Bharath & Shumway), волатильность — отраслевая бета и рынок
+    const muA = clamp(coc.rfLong + 0.015, 0.03, 0.22);
+    const sigMktAnn = Math.sqrt((m.mktVar || (MODEL.mktSd * MODEL.mktSd * tf)) * ppy);
+    const sigE = clamp(0.18 + 0.12 * coc.bU + 0.60 * sigMktAnn + 0.10 * Math.min(ind.de, 3), 0.20, 0.85), sigD = 0.05 + 0.25 * sigE, V = E_m + F, sigV = (E_m / V) * sigE + (F / V) * sigD;
+    const dd = (Math.log(V / F) + (muA - 0.5 * sigV * sigV)) / sigV, pdMerton = normCDF(-dd);
     const pdTTC = clamp(0.55 * pdMerton + 0.45 * pdAltman, 0.001, 0.85);
     // процикличные PD и LGD по Фраю — Джейкобсу (однофакторная модель Васичека, ρ = 0,15)
-    const zM = m.zMacro || 0, pdPiT = normCDF((normInv(pdTTC) - Math.sqrt(0.15) * zM) / Math.sqrt(0.85));
-    const elTTC = clamp(pdTTC * 0.45, 1e-6, pdTTC * 0.999), kFJ = (normInv(pdTTC) - normInv(elTTC)) / Math.sqrt(0.85);
+    // Basel IRB: корреляция ρ(PD) зависит от качества заёмщика (Ebsim et al., NBER WP 35213, 2026)
+    const fRho = (1 - Math.exp(-50 * pdTTC)) / (1 - Math.exp(-50));
+    const rho = 0.12 * fRho + 0.24 * (1 - fRho);
+    const zM = m.zMacro || 0, pdPiT = normCDF((normInv(pdTTC) - Math.sqrt(rho) * zM) / Math.sqrt(1 - rho));
+    const elTTC = clamp(pdTTC * 0.45, 1e-6, pdTTC * 0.999), kFJ = (normInv(pdTTC) - normInv(elTTC)) / Math.sqrt(1 - rho);
     const lgdFJ = clamp(normCDF(normInv(pdPiT) - kFJ) / Math.max(1e-5, pdPiT), 0.10, 0.90);
-    ind.zMacro = zM; ind.pdAltman = pdAltman; ind.pdMerton = pdMerton; ind.dd = dd; ind.pdTTC = pdTTC; ind.pdPiT = pdPiT; ind.lgdFJ = lgdFJ; ind.pd = pdTTC;
+    ind.zMacro = zM; ind.pdAltman = pdAltman; ind.pdMerton = pdMerton; ind.dd = dd; ind.pdTTC = pdTTC; ind.pdPiT = pdPiT; ind.lgdFJ = lgdFJ; ind.pd = pdTTC; ind.rhoIRB = rho;
     ind.beta = coc.bL; ind.betaD = coc.bD; ind.ke = ke * 100; ind.erp = coc.erp * 100; ind.rfLong = coc.rfLong * 100; ind.hurdle = (c.hurdleRate || 0) * 100; ind.hurdleWedge = (c.hurdleWedge || 0) * 100;
     c.pd = pdTTC; c.pdPiT = pdPiT; c.lgdFJ = lgdFJ; }
   { // реальные показатели: экономическая прибыль, свободный денежный поток, ковенанты
@@ -3294,8 +3429,8 @@ function aiSmart(state, c, lvl) {
       const availCap = sum(c.lines[p].map((l) => l.size)) * SHIFT_MULT[dp.shifts || 1];
       const q0 = sold > 0 ? sold : (info && info.Q ? info.Q * 0.12 : 0);
       if (q0 > 0 && availCap > 0) {
-        const alphaP = (ML_CLUSTERS.c[0] && ML_CLUSTERS.c[0].alphaP) || 3.4;
-        const elastLoc = Math.max(0.4, alphaP * PRODUCTS[p].kMult * 0.8); // локальная эластичность собственного спроса
+        const ownShare = (info && info.comp ? ((info.comp.find((x) => x.id === c.id) || {}).share || 0) : 0);
+        const elastLoc = clamp(0.5 * mlLocalElasticity(p, 'c', ownShare) + 0.5 * mlLocalElasticity(p, 'b', ownShare), 0.3, 4.5); // эластичность по долям продаж B2C/B2B
         const pRef = Math.max(1, price);
         const rivalBoost = comp.length ? Math.pow(Math.max(0.2, rivalAvg / pRef), 0.35) : 1; // конкуренты подняли цены — доступный спрос выше
         const profit = (px) => { const q = Math.min(availCap, q0 * rivalBoost * Math.pow(pRef / Math.max(0.5, px), elastLoc)); return (px - mc) * q; };
@@ -3310,7 +3445,8 @@ function aiSmart(state, c, lvl) {
           for (let i = 0; i < 12; i++) { if (f1 > f2) { gb = x2; x2 = x1; f2 = f1; x1 = gb - gr * (gb - ga); f1 = profit(x1); } else { ga = x1; x1 = x2; f1 = f2; x2 = ga + gr * (gb - ga); f2 = profit(x2); } }
           const xg = f1 > f2 ? x1 : x2;
           const pOpt = profit(xg) > bestV ? xg : bestX;
-          price = 0.75 * pOpt + 0.25 * target; // смесь с профилем персоны — сохраняем разнообразие стратегий конкурентов
+          const speed = { 'Технопарк': 0.85, 'Аэроплан': 0.80, 'Премиум Мотор': 0.70, 'Сталь и Ко': 0.65, 'Велодрайв': 0.60 }[c.name] || 0.70;
+          price = speed * pOpt + (1 - speed) * target; // персоно-зависимая скорость подстройки цены
         }
       }
     }
@@ -3452,7 +3588,7 @@ function aiSmart(state, c, lvl) {
 /* ===== v7 — i18n: RU/EN ===== */
 'use strict';
 let LANG = 'ru';
-const DICT = {"выявление дефектов ↑; производительность ↑; текучесть ↓ (опросы на участках — MIT Sloan 2025)": "defect detection ↑; productivity ↑; turnover ↓ (shop-floor surveys — MIT Sloan 2025)", "индивидуалистская культура ↑↑; текучесть ↓; производительность ↓ (координация)": "individualist culture ↑↑; turnover ↓; productivity ↓ (coordination)", "Физические": "Physical", "Функциональные": "Functional", "Ассортимент": "Assortment", "Эстетика и эргономика": "Aesthetics and ergonomics", "Сервис и гарантия": "Service and warranty", "Первичное сырьё": "Primary raw materials", "Комплектующие": "Components", "Упаковка": "Packaging", "ГСМ": "Fuel & lubricants", "Эконом": "Economy", "Стандарт": "Standard", "Премиум": "Premium", "Собственные магазины": "Own stores", "Дилеры и торговые сети": "Dealers and retail chains", "Оптовые компании": "Wholesalers", "Интернет-магазин": "Online store", "Госзаказчики": "Government customers", "Развитие и функционирование интернет-магазина": "Development and operation of the online store", "развитость интернет-канала ↑ (B2C, B2B); первый запуск — доп. затраты": "online channel development ↑ (B2C, B2B); first launch costs extra", "Повышение эффективности службы доставки интернет-магазина": "Improving the efficiency of the online store's delivery service", "интернет-канал ↑ (нужен работающий интернет-магазин)": "online channel ↑ (requires a working online store)", "Развитие сети собственных магазинов (открытие новых точек)": "Developing the own-store network (opening new outlets)", "развитость своих магазинов ↑↑ (B2C), крупные вложения": "own store development ↑↑ (B2C), heavy investment", "Обучение торгового персонала своих магазинов": "Training sales staff in own stores", "свои магазины ↑ (нужна развитость сети ≥ 30%)": "own stores ↑ (network development level ≥ 30% required)", "Поиск и отбор дилеров, дилерские соглашения": "Sourcing and selecting dealers, dealer agreements", "дилерская сеть ↑ (B2C, B2B)": "dealer network ↑ (B2C, B2B)", "Обучение торгового персонала дилеров": "Training dealers' sales staff", "дилерская сеть ↑ (нужна развитость ≥ 30%)": "dealer network ↑ (development level ≥ 30% required)", "Договоры и бонусы оптовым компаниям": "Contracts and bonuses for wholesalers", "оптовый канал ↑ (B2B)": "wholesale channel ↑ (B2B)", "Партнёрство с интернет-магазинами и тематическими сайтами": "Partnerships with online stores and themed websites", "интернет-канал ↑": "online channel ↑", "Нет": "None", "Мало (1%)": "Low (1%)", "Средне (2%)": "Medium (2%)", "Много (3%)": "High (3%)", "ТВ реклама": "TV advertising", "Радио реклама": "Radio advertising", "Печатные СМИ": "Print media", "Наружная реклама (outdoor)": "Outdoor advertising (outdoor)", "Реклама в помещениях (indoor)": "Indoor advertising (indoor)", "Благотворительность": "Charity", "Спонсорство": "Sponsorship", "Паблисити": "Publicity", "Личные продажи": "Personal selling", "Директ-маркетинг (CRM)": "Direct marketing (CRM)", "Поисковая оптимизация (SEO)": "Search engine optimisation (SEO)", "Реклама в соцсетях (SMM)": "Social media advertising (SMM)", "Контекстная реклама": "Contextual advertising", "Медийная реклама на сайтах": "Display advertising on websites", "Геймификация": "Gamification", "Event-маркетинг": "Event marketing", "GR-маркетинг": "GR marketing", "Реклама в кинотеатрах": "Cinema advertising", "POS-материалы в местах продаж": "POS materials at points of sale", "Сарафанное радио (word-of-mouth)": "Word of mouth (word-of-mouth)", "Разработка и продвижение бренд-бука": "Brand book development and promotion", "узнаваемость и лояльность ↑ (разово, навсегда)": "awareness and loyalty ↑ (one-off, permanent)", "Привлечение брендинговых агентств": "Engaging branding agencies", "узнаваемость ↑": "awareness ↑", "Рекламные контракты со звёздами": "Advertising contracts with celebrities", "узнаваемость ↑↑ (сильнее при высокой моде)": "awareness ↑↑ (stronger when fashion is high)", "Привлечение лидеров мнений": "Engaging opinion leaders", "узнаваемость и лояльность ↑": "awareness and loyalty ↑", "Без позиционирования": "No positioning", "Лучшие физические свойства": "Best physical properties", "Лучшие функциональные свойства": "Best functional properties", "Лучший сервис и максимальная гарантия": "Best service and maximum warranty", "Лучший ассортимент": "Best assortment", "Лучшие эстетика и эргономика": "Best aesthetics and ergonomics", "Наименьший брак": "Lowest defect rate", "Наименьшее число поломок в гарантийный срок": "Fewest breakdowns within the warranty period", "Анализ потенциальной ёмкости рынка": "Potential market capacity analysis", "Анализ структуры рынка (B2C/B2B/B2G)": "Market structure analysis (B2C/B2B/B2G)", "Анализ динамики рынка (прогноз)": "Market dynamics analysis (forecast)", "Анализ общей доли рынка и цен": "Overall market share and price analysis", "Анализ долей рынка по сегментам": "Market share analysis by segment", "Неудовлетворённый спрос": "Unmet demand", "Изменчивость рынка (стабильность спроса)": "Market volatility (demand stability)", "Эластичность спроса по цене": "Price elasticity of demand", "Входные барьеры (реклама и НИОКР)": "Entry barriers (advertising and R&D)", "Важность потребительских свойств": "Importance of consumer properties", "Удовлетворённость продуктом": "Product satisfaction", "Товарная политика конкурентов": "Competitors' product policy", "Скидки конкурентов": "Competitors' discounts", "Бренды конкурентов": "Competitors' brands", "Рекламная активность конкурентов": "Competitors' advertising activity", "Энергоэффективность оборудования": "Equipment energy efficiency", "электроэнергия −25%": "electricity −25%", "Оптимизация численности по этапам": "Headcount optimisation by stage", "потребность в рабочих −15%": "worker requirement −15%", "Оптимизация технологии": "Process optimisation", "расход первичного сырья и комплектующих −8%": "primary raw material and component consumption −8%", "Безотходное производство": "Zero-waste production", "утилизация отходов −60%": "waste disposal −60%", "Обновление ремонтных регламентов": "Updating maintenance regulations", "износ и простои −25%": "wear and downtime −25%", "Не проводить": "Do not run", "Стандарт+": "Standard+", "Стандарт++": "Standard++", "Совершенствование технологии входного контроля": "Improving incoming inspection technology", "выявление брака в сырье ↑ → брак продукции ↓, расходы на гарантию ↓": "detection of raw material defects ↑ → product defects ↓, warranty costs ↓", "Совершенствование участков входного контроля": "Improving incoming inspection areas", "выявление брака в сырье ↑": "detection of raw material defects ↑", "Оснащение контрольным оборудованием и средствами измерения": "Equipping with inspection equipment and measuring instruments", "выявление брака в сырье ↑↑": "detection of raw material defects ↑↑", "Документальное обеспечение системы входного контроля": "Documentation support for the incoming inspection system", "Увеличение количества осмотров линии": "Increasing the number of line inspections", "выявление дефектов в производстве ↑ → брак у потребителя ↓": "detection of production defects ↑ → defects at the customer ↓", "Производство замеров": "Taking measurements", "выявление дефектов в производстве ↑": "detection of production defects ↑", "Совершенствование технологии межоперационного контроля": "Improving in-process inspection technology", "выявление дефектов ↑↑ (постоянные затраты)": "detection of defects ↑↑ (fixed costs)", "Опросы на производственных участках": "Surveys at production sites", "выявление дефектов ↑": "detection of defects ↑", "Анализ причин возникновения брака": "Root-cause analysis of defects", "возникновение брака в производстве ↓": "occurrence of production defects ↓", "Повторное обследование партий продукции": "Re-inspection of product batches", "Сбор статистики и банк данных по дефектам": "Statistics collection and defect database", "доля исправленного брака ↑ → потери (утиль) ↓": "share of reworked defects ↑ → losses (scrap) ↓", "Обучение персонала технологии устранения дефектов": "Training staff in defect repair technology", "доля исправленного брака ↑": "share of reworked defects ↑", "Обеспечение ремонтными комплектами": "Providing repair kits", "Энергоаудит производственных и складских помещений": "Energy audit of production and warehouse premises", "коммунальные расходы ↓": "utility costs ↓", "Забор по периметру": "Perimeter fence", "кражи сырья и продукции ↓": "theft of raw materials and products ↓", "Обновление КПП": "Upgrading the checkpoint", "кражи ↓": "theft ↓", "Система видеонаблюдения": "CCTV system", "кражи ↓↓": "theft ↓↓", "Охранная сигнализация": "Burglar alarm", "Пожарная сигнализация": "Fire alarm", "риск пожара и потери запасов ↓": "fire risk and inventory losses ↓", "Система пожаротушения": "Fire suppression system", "риск пожара ↓": "fire risk ↓", "Оптимизация расстановки оборудования": "Optimising equipment layout", "потребность в производственных площадях −15% → аренда ↓": "production space requirement −15% → rent ↓", "Автоматизация освещения и отопления": "Lighting and heating automation", "Ответственные за энергохозяйство": "Energy management officers", "Регулярный инструктаж и медосмотр персонала": "Regular safety briefings and medical checkups for staff", "происшествия ↓, здоровье ↑": "accidents ↓, health ↑", "Мониторинг документации (лицензии, сертификаты)": "Documentation monitoring (licences, certificates)", "штрафы надзорных органов ↓": "regulator fines ↓", "Обновление инструкций и технологических карт": "Updating instructions and process sheets", "происшествия ↓": "accidents ↓", "Мониторинг отраслевых норм промбезопасности": "Monitoring industry industrial safety standards", "происшествия и штрафы ↓": "accidents and fines ↓", "АСУ «Промышленная безопасность»": "Industrial Safety automated management system", "штрафы ↓↓, происшествия ↓": "fines ↓↓, accidents ↓", "Пункт первой помощи": "First aid station", "тяжесть последствий происшествий ↓": "severity of accident consequences ↓", "Регламент оказания помощи пострадавшим": "First response procedure for injured workers", "тяжесть последствий ↓": "severity of consequences ↓", "Модернизация стеллажей": "Racking modernisation", "класс склада ↑ → порча запасов и расходы хранения ↓": "warehouse class ↑ → inventory spoilage and storage costs ↓", "Обновление парка погрузчиков": "Upgrading the forklift fleet", "класс склада ↑": "warehouse class ↑", "Модернизация клиентского приложения": "Upgrading the customer application", "Модернизация сервера базы данных": "Upgrading the database server", "Модернизация модуля обработки данных": "Upgrading the data processing module", "Система климат-контроля": "Climate control system", "порча сырья и продукции −30%": "spoilage of raw materials and products −30%", "Страхование рисков погрузки ГП": "Insurance against finished goods loading risks", "потери при погрузке возмещаются": "loading losses are reimbursed", "Дополнительное страхование ГП при перевозке": "Additional insurance for finished goods in transit", "70% потерь в пути возмещаются": "70% of losses in transit are reimbursed", "Оптимизация веса упаковки грузовой единицы": "Optimising packaging weight per shipping unit", "стоимость доставки −8%": "delivery cost −8%", "Повышение надёжности конструкции упаковки": "Improving packaging design reliability", "потери при погрузке −45%": "loading losses −45%", "Параллельная разработка альтернативных моделей": "Parallel development of alternative models", "шанс успеха всех ОКР +12 п.п.": "success chance of all R&D +12 pp", "Партнёрство с НИУ и НИИ": "Partnerships with universities and research institutes", "шанс успеха ОКР +5 п.п., стратегические партнёры (рейтинг «Перспектива») ↑": "R&D success chance +5 pp, strategic partners (Prospects rating) ↑", "Аренда узкоспециализированного оборудования": "Renting specialised equipment", "шанс успеха ОКР +8 п.п.": "R&D success chance +8 pp", "Объявления о вакансиях по радио": "Job adverts on radio", "доля найденных кандидатов при самостоятельном найме ↑": "share of candidates found through direct hiring ↑", "Объявления о вакансиях по ТВ": "Job adverts on TV", "доля найденных кандидатов ↑↑": "share of candidates found ↑↑", "Объявления о вакансиях в интернете": "Online job adverts", "кандидатов ↑, молодёжи ↑": "candidates ↑, young people ↑", "Объявления о вакансиях в газетах": "Job adverts in newspapers", "кандидатов ↑": "candidates ↑", "Премии за качество": "Quality bonuses", "брак в производстве −15%": "production defects −15%", "Премии за выполнение производственного плана": "Production plan bonuses", "выработка +5%": "output +5%", "Премии за экономию материалов": "Material savings bonuses", "расход сырья −4%": "raw material consumption −4%", "Премии за безаварийную работу": "Accident-free operation bonuses", "поломки оборудования и происшествия ↓": "equipment breakdowns and accidents ↓", "Премии по результатам работы предприятия": "Bonuses based on company performance", "выработка ↑, брак ↓, лояльность и атмосфера ↑": "output ↑, defects ↓, loyalty and atmosphere ↑", "Премии за инновации и рационализацию": "Innovation and suggestion scheme bonuses", "креативность ↑ → успех ОКР ↑": "creativity ↑ → R&D success ↑", "Абонементы в тренажёрный зал": "Gym memberships", "здоровье ↑, лояльность ↑, привлекательность работодателя ↑": "health ↑, loyalty ↑, employer attractiveness ↑", "Дополнительное медицинское страхование": "Supplementary health insurance", "здоровье ↑↑ → невыходы и происшествия ↓": "health ↑↑ → absences and accidents ↓", "Представительские расходы руководителей": "Executive entertainment expenses", "лояльность АУП ↑ → текучесть руководителей ↓": "manager loyalty ↑ → manager turnover ↓", "Бонусы молодым сотрудникам": "Bonuses for young employees", "доля молодёжи ↑ (условие кадрового резерва)": "share of young people ↑ (talent pool requirement)", "Доставка транспортом на рабочее место": "Commuting transport to the workplace", "лояльность ↑ → текучесть ↓": "loyalty ↑ → turnover ↓", "Доплаты за выслугу лет": "Seniority allowances", "текучесть −25%": "turnover −25%", "Путёвки в санатории лучшим работникам": "Sanatorium vouchers for top performers", "здоровье и лояльность ↑": "health and loyalty ↑", "Депремирование за нарушение трудовой дисциплины": "Bonus cuts for breaches of workplace discipline", "дисциплина ↑; атмосфера и лояльность ↓": "discipline ↑; atmosphere and loyalty ↓", "Депремирование за опоздания и уход с рабочего места": "Bonus cuts for lateness and leaving the workplace", "дисциплина ↑; атмосфера ↓": "discipline ↑; atmosphere ↓", "Депремирование за невыполнение заданий руководителей": "Bonus cuts for failing to complete managers' assignments", "Депремирование за появление в нетрезвом виде": "Bonus cuts for appearing intoxicated", "дисциплина и моральные качества ↑": "discipline and moral qualities ↑", "Депремирование за нарушения, приведшие к потерям": "Bonus cuts for violations that caused losses", "Доска почёта": "Board of honour", "лояльность и атмосфера ↑; моральные качества ↓": "loyalty and atmosphere ↑; moral qualities ↓", "Почётные грамоты и благодарности": "Certificates of honour and commendations", "Передача руководителям акций компании": "Granting company shares to executives", "лояльность АУП ↑↑, удовлетворённость менеджмента-акционеров ↑": "manager loyalty ↑↑, satisfaction of shareholder-managers ↑", "Займы ценным сотрудникам под низкий процент": "Low-interest loans to key employees", "атмосфера ↑, лояльность ↑": "atmosphere ↑, loyalty ↑", "Центры повышения квалификации": "Professional development centres", "эффект курсов квалификации +50%": "qualification course effect +50%", "Образовательная программа с вузом": "Educational programme with a university", "эффект курсов квалификации +30%": "qualification course effect +30%", "Создание кадрового резерва": "Creating a talent pool", "запускает кадровый резерв": "launches the talent pool", "Индивидуальные планы подготовки": "Individual development plans", "развитость резерва ↑": "talent pool development ↑", "Компенсация нахождения в резерве": "Compensation for talent pool membership", "резерв ↑, лояльность АУП ↑": "pool ↑, manager loyalty ↑", "Делегирование полномочий": "Delegation of authority", "резерв ↑": "pool ↑", "Обучение действием": "Action learning", "Тренинг «Навыки эффективного руководителя»": "“Effective Manager Skills” training", "резерв ↑, квалификация АУП ↑": "pool ↑, manager qualification ↑", "Тренинг «Базовые управленческие навыки»": "“Basic Management Skills” training", "Тренинг «Образ руководителя»": "“Executive Presence” training", "«Горячая линия» для сотрудников": "Employee hotline", "развитость культуры ↑ (любой тип)": "culture development ↑ (any type)", "Встречи руководства с сотрудниками": "Management meetings with employees", "культура ↑ (особенно семейная)": "culture ↑ (especially family)", "Детальное описание правил и процедур": "Detailed description of rules and procedures", "педантичная культура ↑↑": "pedantic culture ↑↑", "Разработка профстандартов": "Developing professional standards", "культура ↑ постоянно": "culture ↑ continuously", "Путеводитель по организации": "Organisation handbook", "культура ↑": "culture ↑", "Индивидуальные рабочие графики": "Individual work schedules", "индивидуалистская культура ↑↑": "individualist culture ↑↑", "Возможность удалённой работы": "Remote work option", "Дни «антибюрократии»": "Anti-bureaucracy days", "семейная культура ↑↑": "family culture ↑↑", "Корпоративные СМИ": "Corporate media", "семейная культура ↑": "family culture ↑", "Корпоративные праздники и спорт": "Corporate events and sports", "Регламенты работы с дебиторами": "Debtor management procedures", "просрочка дебиторки −15% постоянно": "AR overdue −15% permanently", "Мотивация сотрудников по дебиторке": "Staff incentives for AR collection", "просрочка −12%": "overdue −12%", "Ускоренная инкассация": "Accelerated collections", "возврат трудной ДЗ быстрее": "faster recovery of hard-to-collect AR", "Служба безопасности для проверки покупателей": "Security service for customer screening", "просрочка −15%": "overdue −15%", "IT-модуль мониторинга и напоминаний дебиторам": "IT module for debtor monitoring and reminders", "просрочка −18% постоянно": "overdue −18% permanently", "Анализ покупателей продукта на рынке": "Analysis of product buyers in the market", "показывает риск просрочки, просрочка −6%": "reveals overdue risk, overdue −6%", "Входной контроль качества": "Incoming quality inspection", "Межоперационный контроль": "In-process inspection", "Устранение выявленных дефектов": "Rework of identified defects", "Помещения и энергосбережение": "Premises and energy saving", "Охрана объектов": "Site security", "Пожарная безопасность": "Fire safety", "Промышленная безопасность": "Industrial safety", "Модернизация склада": "Warehouse modernisation", "Транспортировка ГП": "Finished goods transportation", "Поддержка ОКР": "R&D support", "Поиск персонала": "Recruitment", "Премии": "Bonuses", "Социальный пакет": "Benefits package", "Депремирование": "Bonus cuts", "Нематериальная мотивация": "Non-financial motivation", "Обучение и развитие": "Training and development", "Кадровый резерв": "Talent pool", "Мероприятия корпоративной культуры": "Corporate culture initiatives", "Работа с дебиторской задолженностью": "Accounts receivable management", "Производственный персонал": "Production staff", "ИТР и специалисты": "Engineers and specialists", "АУП": "Managers", "Самостоятельно": "In-house", "Рекрутинговое агентство": "Recruitment agency", "Выпускники вузов": "University graduates", "Не нанимать": "Do not hire", "Минимальная": "Minimum", "Средняя": "Medium", "Максимальная": "Maximum", "Креативность": "Creativity", "Организованность и дисциплина": "Organisation and discipline", "Моральные качества": "Moral qualities", "Здоровье": "Health", "Доля молодёжи": "Share of young people", "Лояльность": "Loyalty", "Атмосфера в коллективе": "Team atmosphere", "Организованность": "Organisation", "Молодёжь": "Young people", "Разные ролевые модели": "Diverse role models", "Выездные мероприятия в учебных заведениях": "On-campus outreach events", "Участие в формировании учебных планов": "Participation in curriculum design", "Приглашение специалистов на практику": "Inviting specialists for internships", "Договоры о целевой подготовке": "Targeted training agreements", "Педантичность (германская)": "Pedantic (German)", "дисциплина, квалификация, выработка ↑, брак ↓; креативность ↓": "discipline, qualification, output ↑, defects ↓; creativity ↓", "Индивидуализм (британская)": "Individualism (British)", "креативность и лояльность ↑, брак ↓, цена сырья ↓ (жёсткие переговоры); атмосфера ↓": "creativity and loyalty ↑, defects ↓, raw material price ↓ (tough bargaining); atmosphere ↓", "Жизнь в семье (итальянская)": "Family life (Italian)", "лояльность, атмосфера и сбыт ↑; дисциплина, квалификация и выработка ↓": "loyalty, atmosphere and sales ↑; discipline, qualification and output ↓", "Финансовый директор": "Finance Director", "ставки по кредитам −1 п.п., кредитный рейтинг +5, просрочка ДЗ −8%": "loan rates −1 pp, credit rating +5, AR overdue −8%", "Директор по производству": "Production Director", "выработка +5%, брак −10%": "output +5%, defects −10%", "Директор по маркетингу": "Marketing Director", "эффективность рекламы +15%, развитие каналов +20%": "advertising efficiency +15%, channel development +20%", "Коммерческий директор (продажи)": "Commercial Director (sales)", "развитие каналов +15%, бонус охвата каналов": "channel development +15%, channel coverage bonus", "Главный инженер": "Chief Engineer", "успех ОКР +8 п.п., поломки оборудования −20%": "R&D success +8 pp, equipment breakdowns −20%", "Директор по логистике": "Logistics Director", "стоимость доставки −6%, потери при погрузке −30%, класс склада ↑": "delivery cost −6%, loading losses −30%, warehouse class ↑", "Директор по персоналу": "HR Director", "кандидатов при найме +8%, текучесть −10%": "hiring candidates +8%, turnover −10%", "Директор по качеству": "Quality Director", "выявление брака на входном и межоперационном контроле +8 п.п.": "defect detection in incoming and in-process inspection +8 pp", "ИТ-директор": "IT Director", "ИТ склада ↑, коммунальные расходы −5%, просрочка ДЗ −5%": "warehouse IT ↑, utility costs −5%, AR overdue −5%", "Директор по правовым вопросам": "Legal Director", "штрафы надзорных органов −30%, возврат ДЗ по суду выше": "regulator fines −30%, higher AR recovery through litigation", "Промышленные гиганты": "Manufacturing giants", "Малый бизнес": "Small business", "Международные поставщики": "International suppliers", "EXW — забираем сами": "EXW — we collect", "CPT — до перевозчика": "CPT — to the carrier", "DDP — доставка поставщиком": "DDP — supplier delivers", "Дискретный (разовые закупки)": "Spot (one-off purchases)", "Среднесрочный (партнёрский)": "Medium-term (partner)", "Долгосрочный (стратегический)": "Long-term (strategic)", "Локальные ТК": "Local carriers", "Крупные ТК": "Major carriers", "Федеральные ТК": "Federal carriers", "Мировые ТК": "Global carriers", "Централизованная складская сеть": "Centralised warehouse network", "Распределённая складская сеть": "Distributed warehouse network", "Не ремонтировать": "No repair", "Текущий ремонт": "Routine repair", "Частичный капитальный": "Partial major overhaul", "Полный капитальный": "Full major overhaul", "Банк «Северный»": "Severny Bank", "Банк «Капитал-Инвест»": "Capital-Invest Bank", "Банк «Промкредит»": "Promkredit Bank", "требует IRR проекта ≥ 20% и залог ≥ 35% кредита; досрочное погашение разрешено; депозит только с выплатой % в конце": "requires project IRR ≥ 20% and collateral ≥ 35% of the loan; early repayment allowed; deposits pay interest only at maturity", "требует IRR ≥ 25% и залог ≥ 25%; досрочное погашение запрещено; депозиты с ежеполугодной выплатой % и досрочным изъятием": "requires IRR ≥ 25% and collateral ≥ 25%; early repayment not allowed; deposits pay interest semi-annually with early withdrawal", "требует IRR ≥ 30%, залог от 15%; обслуживание 5 млн/пол., без комиссии с оборота": "requires IRR ≥ 30%, collateral from 15%; servicing fee 5 mln per half-year, no turnover commission", "100% предоплата (всем, включая госзаказчиков)": "100% prepayment (all, including government customers)", "Отсрочка только госзаказчикам": "Payment deferral for government customers only", "Консервативная": "Conservative", "Умеренная": "Moderate", "Агрессивная": "Aggressive", "Без сконто": "No early-payment discount", "2/10 нетто 30": "2/10 net 30", "3/10 нетто 30": "3/10 net 30", "4/10 нетто 30": "4/10 net 30", "Нормальная": "Normal", "Труднореализуемая": "Hard to collect", "Сомнительная": "Doubtful", "Безнадёжная": "Bad (uncollectible)", "Гарантии виртуального собственника": "Virtual owner guarantees", "Поручительство собственников": "Shareholder guarantees", "Депозиты и банковские векселя": "Deposits and bank bills", "Ценные бумаги": "Securities", "Здания и помещения": "Buildings and premises", "Оборудование": "Equipment", "Запасы готовой продукции": "Finished goods inventory", "Политика нулевого дивиденда": "Zero-dividend policy", "максимальный": "maximum", "Распределение остатка после реинвестирования": "Residual distribution after reinvestment", "высокий": "high", "Фиксированный размер выплат (сумма)": "Fixed payment amount (sum)", "Минимальные фиксированные + % по итогам": "Minimum fixed + % of results", "средний": "medium", "Фиксированный % из чистой прибыли": "Fixed % of net profit", "низкий": "low", "Постоянное возрастание выплат": "Constant dividend growth", "минимальный": "minimum", "АО «ЭнергоСеть» (голубая фишка)": "JSC EnergoSet (blue chip)", "АО «Нефтегаз Восток» (голубая фишка)": "JSC Neftegaz Vostok (blue chip)", "АО «РитейлГрупп»": "JSC RetailGroup", "АО «БиоФарм» (2-й эшелон)": "JSC BioPharm (2nd tier)", "АО «Робототехника» (2-й эшелон)": "JSC Robotics (2nd tier)", "АО «АгроХолдинг» (2-й эшелон)": "JSC AgroHolding (2nd tier)", "Доверительное управление: ООО «Пай капитал» (голубые фишки)": "Trust management: LLC Pai Capital (blue chips)", "Доверительное управление: ООО «Пай инвест» (второй эшелон)": "Trust management: LLC Pai Invest (second tier)", "ОФЗ (государственные облигации)": "Government bonds (OFZ)", "Облигации АО «ЭнергоСеть»": "EnergoSet JSC bonds", "Облигации АО «Робототехника» (высокодоходные)": "Robotics JSC bonds (high-yield)", "Облигации АО «Нефтегаз Восток»": "Neftegaz Vostok JSC bonds", "Облигации АО «АгроХолдинг»": "AgroHolding JSC bonds", "ООО «Медиа Пульс» — рекламное агентство": "LLC Media Pulse — advertising agency", "эффективность рекламы +20%, узнаваемость брендов +8%": "advertising efficiency +20%, brand awareness +8%", "ООО «Инженерный центр» — разработчик технологий": "LLC Engineering Center — technology developer", "две производственные технологии и +10% к успеху ОКР": "two production technologies and +10% to R&D success", "Инвестбанк «Атлант»": "Investment Bank Atlant", "небольшой опыт; дешевле, но привлекает меньше инвесторов; только «максимальные усилия»": "limited experience; cheaper but attracts fewer investors; “best efforts” only", "Инвестбанк «Меридиан»": "Investment Bank Meridian", "средний опыт; только «максимальные усилия»": "moderate experience; “best efforts” only", "Инвестбанк «Глобал Кэпитал»": "Investment Bank Global Capital", "большой опыт, широкий круг инвесторов; доступно «твёрдое обязательство»": "extensive experience, broad investor base; “firm commitment” available", "январь": "January", "февраль": "February", "март": "March", "апрель": "April", "май": "May", "июнь": "June", "июль": "July", "август": "August", "сентябрь": "September", "октябрь": "October", "ноябрь": "November", "декабрь": "December", "Государство объявило программу закупок техники": "Government announces equipment procurement programme", "Крупные компании урезают бюджеты на технику": "Large companies cut equipment budgets", "Рост доходов населения поддерживает потребительский спрос": "Rising household incomes support consumer demand", "Подорожали комплектующие из-за проблем с логистикой": "Components become more expensive due to logistics problems", "Профсоюзы требуют повышения зарплат в отрасли": "Unions demand wage increases in the industry", "Заработная плата": "Salary", "Доп. обязательства (соцпакет)": "Additional benefits (social package)", "Безопасность труда": "Workplace safety", "Трудовая нагрузка": "Workload", "Бренд компании": "Company brand", "Курсы креативности": "Creativity courses", "Не направлять": "Do not send", "Краткосрочные": "Short-term", "Среднесрочные": "Medium-term", "Долгосрочные": "Long-term", "Курсы моральных качеств": "Moral qualities courses", "Программа №1": "Programme No. 1", "Программа №2": "Programme No. 2", "Программа №3": "Programme No. 3", "Курсы тайм-менеджмента и организованности": "Time management and organisation courses", "Велодрайв": "Velodrive", "Премиум Мотор": "Premium Motor", "Технопарк": "Technopark", "Сталь и Ко": "Steel & Co", "Аэроплан": "Aeroplan", "Кредит на создание предприятия": "Business setup loan", "нужна квалификация ИТР не ниже 30%": "engineering staff qualification must be at least 30%", "нужна квалификация ИТР не ниже 50%": "engineering staff qualification must be at least 50%", "нужна квалификация ИТР не ниже 70%": "engineering staff qualification must be at least 70%", "нужны пройденные этапы «практика» и «целевая подготовка» сотрудничества с вузами": "university partnership stages “internship” and “targeted training” must be completed", "нужно: лояльность > 60%, моральные качества > 40%, доля молодёжи > 40%": "requires: loyalty > 60%, moral qualities > 40%, share of young people > 40%", "сначала создайте кадровый резерв": "create a talent pool first", "сначала закажите «Анализ потенциальной ёмкости рынка»": "order “Potential market capacity analysis” first", "сначала закажите «Анализ общей доли рынка»": "order “Overall market share analysis” first", "нужен работающий интернет-магазин": "a working online store is required", "развитость сети своих магазинов должна быть не ниже 30%": "own-store network development level must be at least 30%", "развитость дилерской сети должна быть не ниже 30%": "dealer network development level must be at least 30%", "Моя компания": "My company", "Коэфф. абсолютной ликвидности": "Absolute liquidity ratio", "Коэфф. быстрой ликвидности": "Quick liquidity ratio", "Коэфф. текущей ликвидности": "Current liquidity ratio", "Коэфф. капитализации": "Capitalisation ratio", "Коэфф. автономии": "Autonomy ratio", "Коэфф. финансовой устойчивости": "Financial stability ratio", "Рентабельность активов": "Return on assets", "Оборачиваемость дебиторской задолженности": "Accounts receivable turnover", "Опыт работы (квалификация АУП)": "Track record (manager qualification)", "Эффективность управления (место в рейтинге)": "Management effectiveness (rating position)", "Узнаваемость бренда": "Brand awareness", "Положение в отрасли (доля рынка)": "Industry position (market share)", "Диверсификация": "Diversification", "Собственник": "Owner", "Чистая прибыль": "Net profit", "Дивиденды (накопл.)": "Dividends (cumulative)", "Балансовая оценка": "Book value", "Δ балансовой оценки, %": "Δ book value, %", "Рыночная стоимость": "Market value", "Бизнес": "Business", "Рост продаж, %": "Sales growth, %", "Выручка": "Revenue", "Доля рынка": "Market share", "Финансы": "Finance", "Абс. ликвидность": "Absolute liquidity", "Быстрая ликвидность": "Quick liquidity", "Текущая ликвидность": "Current liquidity", "Фин. устойчивость": "Financial stability", "Независимость": "Independence", "Оборачиваемость ДЗ (дн.)": "AR turnover (days)", "Оборачиваемость КЗ (дн.)": "AP turnover (days)", "Кредитоспособность": "Creditworthiness", "Z-счёт": "Z-score", "Штрафы и пени": "Fines and penalties", "Инвестор": "Investor", "Δ цены акции, %": "Δ share price, %", "Δ дивидендов": "Δ dividends", "Доходность прибыли (E/P)": "Earnings yield (E/P)", "Перспектива": "Prospects", "Квалификация персонала": "Staff qualification", "Инвестиции в мощности, сотни млн ₽": "Capacity investment, hundreds of mln ₽", "Технологии, %": "Technology, %", "Стратегические партнёры, %": "Strategic partners, %", "Бренд, %": "Brand, %", "Продукт, балл": "Product, score", "Доходность акционеров (TSR)": "Shareholder return (TSR)", "TSR, % годовых": "TSR, % p.a.", "Рост цены акции, %": "Share price growth, %", "Дивиденды, % от начальной стоимости": "Dividends, % of initial value", "Экономическая прибыль": "Economic profit", "Накопленная экономическая прибыль, млн": "Cumulative economic profit, mln", "ROIC − WACC (посл. год), п.п.": "ROIC − WACC (last year), pp", "Экономическая прибыль за последний год, млн": "Economic profit for the last year, mln", "Денежный поток": "Cash flow", "Накопленный свободный денежный поток, млн": "Cumulative free cash flow, mln", "FCF за последний год, млн": "FCF for the last year, mln", "Конверсия прибыли в деньги (FCF/ЧП)": "Cash conversion of profit (FCF/NP)", "Финансовый риск": "Financial risk", "Кредитный рейтинг": "Credit rating", "Вероятность дефолта, %": "Probability of default, %", "Чистый долг / EBITDA": "Net debt / EBITDA", "Покрытие процентов": "Interest coverage", "Периоды с просрочкой": "Periods with overdue", "Клиенты, персонал, общество": "Customers, staff, society", "Удовлетворённость клиентов, %": "Customer satisfaction, %", "Удовлетворённость персонала, %": "Employee satisfaction, %", "Происшествия (накопл.)": "Accidents (cumulative)", "Штрафы и пени, млн": "Fines and penalties, mln", "Стратегическая позиция": "Strategic position", "Доля в выручке отрасли, %": "Share of industry revenue, %", "Узнаваемость бренда, %": "Brand awareness, %", "Качество продукта, балл": "Product quality, score", "Инвестиции в мощности, млн": "Capacity investment, mln", "Вектор": "Vector", "Мистер Белый": "Mr. White", "Мистер Блондин": "Mr. Blonde", "Мистер Оранжевый": "Mr. Orange", "Мистер Коричневый": "Mr. Brown", "Мистер Розовый": "Mr. Pink", "Джо Кэбот": "Joe Cabot", "Смартфон": "Smartphone", "Ноутбук": "Laptop", "Сервер": "Server", "ООО «Нотех» — производитель ноутбуков": "LLC Notech — laptop manufacturer", "опытный образец и линия ноутбуков на 5 000 ед., свойства продукта 5/10": "prototype and a laptop line of 5,000 units, product properties 5/10", "Обновление модельного ряда: спрос на смартфоны вырос": "New model line: demand for smartphones is rising", "Слабый интерес к новинкам: продажи смартфонов снизились": "Weak interest in new models: smartphone sales have fallen", "Корпоративные закупки: спрос на ноутбуки растёт": "Corporate procurement: demand for laptops is rising", "Сбои поставок процессоров: спрос на ноутбуки снизился": "Processor supply disruptions: demand for laptops has fallen", "Рост облачных проектов: спрос на серверы вырос": "Growth in cloud projects: demand for servers is rising"};
+const DICT = {"Ограничение вычета процентов (30% EBITDA): ${fm(disallowedInt)} млн ₽ процентов не уменьшили налог и перенесены на будущие периоды": "Interest deduction cap (30% EBITDA): RUB 0 mln of interest did not reduce the tax and is carried forward", "Обесценение гудвила по IAS 36: ${Math.round(giImp)} млн ₽ — возмещаемая стоимость ниже балансового капитала": "Goodwill impairment under IAS 36: RUB 0 mln — recoverable value below book equity", "выявление дефектов ↑; производительность ↑; текучесть ↓ (опросы на участках — MIT Sloan 2025)": "defect detection ↑; productivity ↑; turnover ↓ (shop-floor surveys — MIT Sloan 2025)", "индивидуалистская культура ↑↑; текучесть ↓; производительность ↓ (координация)": "individualist culture ↑↑; turnover ↓; productivity ↓ (coordination)", "Физические": "Physical", "Функциональные": "Functional", "Ассортимент": "Assortment", "Эстетика и эргономика": "Aesthetics and ergonomics", "Сервис и гарантия": "Service and warranty", "Первичное сырьё": "Primary raw materials", "Комплектующие": "Components", "Упаковка": "Packaging", "ГСМ": "Fuel & lubricants", "Эконом": "Economy", "Стандарт": "Standard", "Премиум": "Premium", "Собственные магазины": "Own stores", "Дилеры и торговые сети": "Dealers and retail chains", "Оптовые компании": "Wholesalers", "Интернет-магазин": "Online store", "Госзаказчики": "Government customers", "Развитие и функционирование интернет-магазина": "Development and operation of the online store", "развитость интернет-канала ↑ (B2C, B2B); первый запуск — доп. затраты": "online channel development ↑ (B2C, B2B); first launch costs extra", "Повышение эффективности службы доставки интернет-магазина": "Improving the efficiency of the online store's delivery service", "интернет-канал ↑ (нужен работающий интернет-магазин)": "online channel ↑ (requires a working online store)", "Развитие сети собственных магазинов (открытие новых точек)": "Developing the own-store network (opening new outlets)", "развитость своих магазинов ↑↑ (B2C), крупные вложения": "own store development ↑↑ (B2C), heavy investment", "Обучение торгового персонала своих магазинов": "Training sales staff in own stores", "свои магазины ↑ (нужна развитость сети ≥ 30%)": "own stores ↑ (network development level ≥ 30% required)", "Поиск и отбор дилеров, дилерские соглашения": "Sourcing and selecting dealers, dealer agreements", "дилерская сеть ↑ (B2C, B2B)": "dealer network ↑ (B2C, B2B)", "Обучение торгового персонала дилеров": "Training dealers' sales staff", "дилерская сеть ↑ (нужна развитость ≥ 30%)": "dealer network ↑ (development level ≥ 30% required)", "Договоры и бонусы оптовым компаниям": "Contracts and bonuses for wholesalers", "оптовый канал ↑ (B2B)": "wholesale channel ↑ (B2B)", "Партнёрство с интернет-магазинами и тематическими сайтами": "Partnerships with online stores and themed websites", "интернет-канал ↑": "online channel ↑", "Нет": "None", "Мало (1%)": "Low (1%)", "Средне (2%)": "Medium (2%)", "Много (3%)": "High (3%)", "ТВ реклама": "TV advertising", "Радио реклама": "Radio advertising", "Печатные СМИ": "Print media", "Наружная реклама (outdoor)": "Outdoor advertising (outdoor)", "Реклама в помещениях (indoor)": "Indoor advertising (indoor)", "Благотворительность": "Charity", "Спонсорство": "Sponsorship", "Паблисити": "Publicity", "Личные продажи": "Personal selling", "Директ-маркетинг (CRM)": "Direct marketing (CRM)", "Поисковая оптимизация (SEO)": "Search engine optimisation (SEO)", "Реклама в соцсетях (SMM)": "Social media advertising (SMM)", "Контекстная реклама": "Contextual advertising", "Медийная реклама на сайтах": "Display advertising on websites", "Геймификация": "Gamification", "Event-маркетинг": "Event marketing", "GR-маркетинг": "GR marketing", "Реклама в кинотеатрах": "Cinema advertising", "POS-материалы в местах продаж": "POS materials at points of sale", "Сарафанное радио (word-of-mouth)": "Word of mouth (word-of-mouth)", "Разработка и продвижение бренд-бука": "Brand book development and promotion", "узнаваемость и лояльность ↑ (разово, навсегда)": "awareness and loyalty ↑ (one-off, permanent)", "Привлечение брендинговых агентств": "Engaging branding agencies", "узнаваемость ↑": "awareness ↑", "Рекламные контракты со звёздами": "Advertising contracts with celebrities", "узнаваемость ↑↑ (сильнее при высокой моде)": "awareness ↑↑ (stronger when fashion is high)", "Привлечение лидеров мнений": "Engaging opinion leaders", "узнаваемость и лояльность ↑": "awareness and loyalty ↑", "Без позиционирования": "No positioning", "Лучшие физические свойства": "Best physical properties", "Лучшие функциональные свойства": "Best functional properties", "Лучший сервис и максимальная гарантия": "Best service and maximum warranty", "Лучший ассортимент": "Best assortment", "Лучшие эстетика и эргономика": "Best aesthetics and ergonomics", "Наименьший брак": "Lowest defect rate", "Наименьшее число поломок в гарантийный срок": "Fewest breakdowns within the warranty period", "Анализ потенциальной ёмкости рынка": "Potential market capacity analysis", "Анализ структуры рынка (B2C/B2B/B2G)": "Market structure analysis (B2C/B2B/B2G)", "Анализ динамики рынка (прогноз)": "Market dynamics analysis (forecast)", "Анализ общей доли рынка и цен": "Overall market share and price analysis", "Анализ долей рынка по сегментам": "Market share analysis by segment", "Неудовлетворённый спрос": "Unmet demand", "Изменчивость рынка (стабильность спроса)": "Market volatility (demand stability)", "Эластичность спроса по цене": "Price elasticity of demand", "Входные барьеры (реклама и НИОКР)": "Entry barriers (advertising and R&D)", "Важность потребительских свойств": "Importance of consumer properties", "Удовлетворённость продуктом": "Product satisfaction", "Товарная политика конкурентов": "Competitors' product policy", "Скидки конкурентов": "Competitors' discounts", "Бренды конкурентов": "Competitors' brands", "Рекламная активность конкурентов": "Competitors' advertising activity", "Энергоэффективность оборудования": "Equipment energy efficiency", "электроэнергия −25%": "electricity −25%", "Оптимизация численности по этапам": "Headcount optimisation by stage", "потребность в рабочих −15%": "worker requirement −15%", "Оптимизация технологии": "Process optimisation", "расход первичного сырья и комплектующих −8%": "primary raw material and component consumption −8%", "Безотходное производство": "Zero-waste production", "утилизация отходов −60%": "waste disposal −60%", "Обновление ремонтных регламентов": "Updating maintenance regulations", "износ и простои −25%": "wear and downtime −25%", "Не проводить": "Do not run", "Стандарт+": "Standard+", "Стандарт++": "Standard++", "Совершенствование технологии входного контроля": "Improving incoming inspection technology", "выявление брака в сырье ↑ → брак продукции ↓, расходы на гарантию ↓": "detection of raw material defects ↑ → product defects ↓, warranty costs ↓", "Совершенствование участков входного контроля": "Improving incoming inspection areas", "выявление брака в сырье ↑": "detection of raw material defects ↑", "Оснащение контрольным оборудованием и средствами измерения": "Equipping with inspection equipment and measuring instruments", "выявление брака в сырье ↑↑": "detection of raw material defects ↑↑", "Документальное обеспечение системы входного контроля": "Documentation support for the incoming inspection system", "Увеличение количества осмотров линии": "Increasing the number of line inspections", "выявление дефектов в производстве ↑ → брак у потребителя ↓": "detection of production defects ↑ → defects at the customer ↓", "Производство замеров": "Taking measurements", "выявление дефектов в производстве ↑": "detection of production defects ↑", "Совершенствование технологии межоперационного контроля": "Improving in-process inspection technology", "выявление дефектов ↑↑ (постоянные затраты)": "detection of defects ↑↑ (fixed costs)", "Опросы на производственных участках": "Surveys at production sites", "выявление дефектов ↑": "detection of defects ↑", "Анализ причин возникновения брака": "Root-cause analysis of defects", "возникновение брака в производстве ↓": "occurrence of production defects ↓", "Повторное обследование партий продукции": "Re-inspection of product batches", "Сбор статистики и банк данных по дефектам": "Statistics collection and defect database", "доля исправленного брака ↑ → потери (утиль) ↓": "share of reworked defects ↑ → losses (scrap) ↓", "Обучение персонала технологии устранения дефектов": "Training staff in defect repair technology", "доля исправленного брака ↑": "share of reworked defects ↑", "Обеспечение ремонтными комплектами": "Providing repair kits", "Энергоаудит производственных и складских помещений": "Energy audit of production and warehouse premises", "коммунальные расходы ↓": "utility costs ↓", "Забор по периметру": "Perimeter fence", "кражи сырья и продукции ↓": "theft of raw materials and products ↓", "Обновление КПП": "Upgrading the checkpoint", "кражи ↓": "theft ↓", "Система видеонаблюдения": "CCTV system", "кражи ↓↓": "theft ↓↓", "Охранная сигнализация": "Burglar alarm", "Пожарная сигнализация": "Fire alarm", "риск пожара и потери запасов ↓": "fire risk and inventory losses ↓", "Система пожаротушения": "Fire suppression system", "риск пожара ↓": "fire risk ↓", "Оптимизация расстановки оборудования": "Optimising equipment layout", "потребность в производственных площадях −15% → аренда ↓": "production space requirement −15% → rent ↓", "Автоматизация освещения и отопления": "Lighting and heating automation", "Ответственные за энергохозяйство": "Energy management officers", "Регулярный инструктаж и медосмотр персонала": "Regular safety briefings and medical checkups for staff", "происшествия ↓, здоровье ↑": "accidents ↓, health ↑", "Мониторинг документации (лицензии, сертификаты)": "Documentation monitoring (licences, certificates)", "штрафы надзорных органов ↓": "regulator fines ↓", "Обновление инструкций и технологических карт": "Updating instructions and process sheets", "происшествия ↓": "accidents ↓", "Мониторинг отраслевых норм промбезопасности": "Monitoring industry industrial safety standards", "происшествия и штрафы ↓": "accidents and fines ↓", "АСУ «Промышленная безопасность»": "Industrial Safety automated management system", "штрафы ↓↓, происшествия ↓": "fines ↓↓, accidents ↓", "Пункт первой помощи": "First aid station", "тяжесть последствий происшествий ↓": "severity of accident consequences ↓", "Регламент оказания помощи пострадавшим": "First response procedure for injured workers", "тяжесть последствий ↓": "severity of consequences ↓", "Модернизация стеллажей": "Racking modernisation", "класс склада ↑ → порча запасов и расходы хранения ↓": "warehouse class ↑ → inventory spoilage and storage costs ↓", "Обновление парка погрузчиков": "Upgrading the forklift fleet", "класс склада ↑": "warehouse class ↑", "Модернизация клиентского приложения": "Upgrading the customer application", "Модернизация сервера базы данных": "Upgrading the database server", "Модернизация модуля обработки данных": "Upgrading the data processing module", "Система климат-контроля": "Climate control system", "порча сырья и продукции −30%": "spoilage of raw materials and products −30%", "Страхование рисков погрузки ГП": "Insurance against finished goods loading risks", "потери при погрузке возмещаются": "loading losses are reimbursed", "Дополнительное страхование ГП при перевозке": "Additional insurance for finished goods in transit", "70% потерь в пути возмещаются": "70% of losses in transit are reimbursed", "Оптимизация веса упаковки грузовой единицы": "Optimising packaging weight per shipping unit", "стоимость доставки −8%": "delivery cost −8%", "Повышение надёжности конструкции упаковки": "Improving packaging design reliability", "потери при погрузке −45%": "loading losses −45%", "Параллельная разработка альтернативных моделей": "Parallel development of alternative models", "шанс успеха всех ОКР +12 п.п.": "success chance of all R&D +12 pp", "Партнёрство с НИУ и НИИ": "Partnerships with universities and research institutes", "шанс успеха ОКР +5 п.п., стратегические партнёры (рейтинг «Перспектива») ↑": "R&D success chance +5 pp, strategic partners (Prospects rating) ↑", "Аренда узкоспециализированного оборудования": "Renting specialised equipment", "шанс успеха ОКР +8 п.п.": "R&D success chance +8 pp", "Объявления о вакансиях по радио": "Job adverts on radio", "доля найденных кандидатов при самостоятельном найме ↑": "share of candidates found through direct hiring ↑", "Объявления о вакансиях по ТВ": "Job adverts on TV", "доля найденных кандидатов ↑↑": "share of candidates found ↑↑", "Объявления о вакансиях в интернете": "Online job adverts", "кандидатов ↑, молодёжи ↑": "candidates ↑, young people ↑", "Объявления о вакансиях в газетах": "Job adverts in newspapers", "кандидатов ↑": "candidates ↑", "Премии за качество": "Quality bonuses", "брак в производстве −15%": "production defects −15%", "Премии за выполнение производственного плана": "Production plan bonuses", "выработка +5%": "output +5%", "Премии за экономию материалов": "Material savings bonuses", "расход сырья −4%": "raw material consumption −4%", "Премии за безаварийную работу": "Accident-free operation bonuses", "поломки оборудования и происшествия ↓": "equipment breakdowns and accidents ↓", "Премии по результатам работы предприятия": "Bonuses based on company performance", "выработка ↑, брак ↓, лояльность и атмосфера ↑": "output ↑, defects ↓, loyalty and atmosphere ↑", "Премии за инновации и рационализацию": "Innovation and suggestion scheme bonuses", "креативность ↑ → успех ОКР ↑": "creativity ↑ → R&D success ↑", "Абонементы в тренажёрный зал": "Gym memberships", "здоровье ↑, лояльность ↑, привлекательность работодателя ↑": "health ↑, loyalty ↑, employer attractiveness ↑", "Дополнительное медицинское страхование": "Supplementary health insurance", "здоровье ↑↑ → невыходы и происшествия ↓": "health ↑↑ → absences and accidents ↓", "Представительские расходы руководителей": "Executive entertainment expenses", "лояльность АУП ↑ → текучесть руководителей ↓": "manager loyalty ↑ → manager turnover ↓", "Бонусы молодым сотрудникам": "Bonuses for young employees", "доля молодёжи ↑ (условие кадрового резерва)": "share of young people ↑ (talent pool requirement)", "Доставка транспортом на рабочее место": "Commuting transport to the workplace", "лояльность ↑ → текучесть ↓": "loyalty ↑ → turnover ↓", "Доплаты за выслугу лет": "Seniority allowances", "текучесть −25%": "turnover −25%", "Путёвки в санатории лучшим работникам": "Sanatorium vouchers for top performers", "здоровье и лояльность ↑": "health and loyalty ↑", "Депремирование за нарушение трудовой дисциплины": "Bonus cuts for breaches of workplace discipline", "дисциплина ↑; атмосфера и лояльность ↓": "discipline ↑; atmosphere and loyalty ↓", "Депремирование за опоздания и уход с рабочего места": "Bonus cuts for lateness and leaving the workplace", "дисциплина ↑; атмосфера ↓": "discipline ↑; atmosphere ↓", "Депремирование за невыполнение заданий руководителей": "Bonus cuts for failing to complete managers' assignments", "Депремирование за появление в нетрезвом виде": "Bonus cuts for appearing intoxicated", "дисциплина и моральные качества ↑": "discipline and moral qualities ↑", "Депремирование за нарушения, приведшие к потерям": "Bonus cuts for violations that caused losses", "Доска почёта": "Board of honour", "лояльность и атмосфера ↑; моральные качества ↓": "loyalty and atmosphere ↑; moral qualities ↓", "Почётные грамоты и благодарности": "Certificates of honour and commendations", "Передача руководителям акций компании": "Granting company shares to executives", "лояльность АУП ↑↑, удовлетворённость менеджмента-акционеров ↑": "manager loyalty ↑↑, satisfaction of shareholder-managers ↑", "Займы ценным сотрудникам под низкий процент": "Low-interest loans to key employees", "атмосфера ↑, лояльность ↑": "atmosphere ↑, loyalty ↑", "Центры повышения квалификации": "Professional development centres", "эффект курсов квалификации +50%": "qualification course effect +50%", "Образовательная программа с вузом": "Educational programme with a university", "эффект курсов квалификации +30%": "qualification course effect +30%", "Создание кадрового резерва": "Creating a talent pool", "запускает кадровый резерв": "launches the talent pool", "Индивидуальные планы подготовки": "Individual development plans", "развитость резерва ↑": "talent pool development ↑", "Компенсация нахождения в резерве": "Compensation for talent pool membership", "резерв ↑, лояльность АУП ↑": "pool ↑, manager loyalty ↑", "Делегирование полномочий": "Delegation of authority", "резерв ↑": "pool ↑", "Обучение действием": "Action learning", "Тренинг «Навыки эффективного руководителя»": "“Effective Manager Skills” training", "резерв ↑, квалификация АУП ↑": "pool ↑, manager qualification ↑", "Тренинг «Базовые управленческие навыки»": "“Basic Management Skills” training", "Тренинг «Образ руководителя»": "“Executive Presence” training", "«Горячая линия» для сотрудников": "Employee hotline", "развитость культуры ↑ (любой тип)": "culture development ↑ (any type)", "Встречи руководства с сотрудниками": "Management meetings with employees", "культура ↑ (особенно семейная)": "culture ↑ (especially family)", "Детальное описание правил и процедур": "Detailed description of rules and procedures", "педантичная культура ↑↑": "pedantic culture ↑↑", "Разработка профстандартов": "Developing professional standards", "культура ↑ постоянно": "culture ↑ continuously", "Путеводитель по организации": "Organisation handbook", "культура ↑": "culture ↑", "Индивидуальные рабочие графики": "Individual work schedules", "индивидуалистская культура ↑↑": "individualist culture ↑↑", "Возможность удалённой работы": "Remote work option", "Дни «антибюрократии»": "Anti-bureaucracy days", "семейная культура ↑↑": "family culture ↑↑", "Корпоративные СМИ": "Corporate media", "семейная культура ↑": "family culture ↑", "Корпоративные праздники и спорт": "Corporate events and sports", "Регламенты работы с дебиторами": "Debtor management procedures", "просрочка дебиторки −15% постоянно": "AR overdue −15% permanently", "Мотивация сотрудников по дебиторке": "Staff incentives for AR collection", "просрочка −12%": "overdue −12%", "Ускоренная инкассация": "Accelerated collections", "возврат трудной ДЗ быстрее": "faster recovery of hard-to-collect AR", "Служба безопасности для проверки покупателей": "Security service for customer screening", "просрочка −15%": "overdue −15%", "IT-модуль мониторинга и напоминаний дебиторам": "IT module for debtor monitoring and reminders", "просрочка −18% постоянно": "overdue −18% permanently", "Анализ покупателей продукта на рынке": "Analysis of product buyers in the market", "показывает риск просрочки, просрочка −6%": "reveals overdue risk, overdue −6%", "Входной контроль качества": "Incoming quality inspection", "Межоперационный контроль": "In-process inspection", "Устранение выявленных дефектов": "Rework of identified defects", "Помещения и энергосбережение": "Premises and energy saving", "Охрана объектов": "Site security", "Пожарная безопасность": "Fire safety", "Промышленная безопасность": "Industrial safety", "Модернизация склада": "Warehouse modernisation", "Транспортировка ГП": "Finished goods transportation", "Поддержка ОКР": "R&D support", "Поиск персонала": "Recruitment", "Премии": "Bonuses", "Социальный пакет": "Benefits package", "Депремирование": "Bonus cuts", "Нематериальная мотивация": "Non-financial motivation", "Обучение и развитие": "Training and development", "Кадровый резерв": "Talent pool", "Мероприятия корпоративной культуры": "Corporate culture initiatives", "Работа с дебиторской задолженностью": "Accounts receivable management", "Производственный персонал": "Production staff", "ИТР и специалисты": "Engineers and specialists", "АУП": "Managers", "Самостоятельно": "In-house", "Рекрутинговое агентство": "Recruitment agency", "Выпускники вузов": "University graduates", "Не нанимать": "Do not hire", "Минимальная": "Minimum", "Средняя": "Medium", "Максимальная": "Maximum", "Креативность": "Creativity", "Организованность и дисциплина": "Organisation and discipline", "Моральные качества": "Moral qualities", "Здоровье": "Health", "Доля молодёжи": "Share of young people", "Лояльность": "Loyalty", "Атмосфера в коллективе": "Team atmosphere", "Организованность": "Organisation", "Молодёжь": "Young people", "Разные ролевые модели": "Diverse role models", "Выездные мероприятия в учебных заведениях": "On-campus outreach events", "Участие в формировании учебных планов": "Participation in curriculum design", "Приглашение специалистов на практику": "Inviting specialists for internships", "Договоры о целевой подготовке": "Targeted training agreements", "Педантичность (германская)": "Pedantic (German)", "дисциплина, квалификация, выработка ↑, брак ↓; креативность ↓": "discipline, qualification, output ↑, defects ↓; creativity ↓", "Индивидуализм (британская)": "Individualism (British)", "креативность и лояльность ↑, брак ↓, цена сырья ↓ (жёсткие переговоры); атмосфера ↓": "creativity and loyalty ↑, defects ↓, raw material price ↓ (tough bargaining); atmosphere ↓", "Жизнь в семье (итальянская)": "Family life (Italian)", "лояльность, атмосфера и сбыт ↑; дисциплина, квалификация и выработка ↓": "loyalty, atmosphere and sales ↑; discipline, qualification and output ↓", "Финансовый директор": "Finance Director", "ставки по кредитам −1 п.п., кредитный рейтинг +5, просрочка ДЗ −8%": "loan rates −1 pp, credit rating +5, AR overdue −8%", "Директор по производству": "Production Director", "выработка +5%, брак −10%": "output +5%, defects −10%", "Директор по маркетингу": "Marketing Director", "эффективность рекламы +15%, развитие каналов +20%": "advertising efficiency +15%, channel development +20%", "Коммерческий директор (продажи)": "Commercial Director (sales)", "развитие каналов +15%, бонус охвата каналов": "channel development +15%, channel coverage bonus", "Главный инженер": "Chief Engineer", "успех ОКР +8 п.п., поломки оборудования −20%": "R&D success +8 pp, equipment breakdowns −20%", "Директор по логистике": "Logistics Director", "стоимость доставки −6%, потери при погрузке −30%, класс склада ↑": "delivery cost −6%, loading losses −30%, warehouse class ↑", "Директор по персоналу": "HR Director", "кандидатов при найме +8%, текучесть −10%": "hiring candidates +8%, turnover −10%", "Директор по качеству": "Quality Director", "выявление брака на входном и межоперационном контроле +8 п.п.": "defect detection in incoming and in-process inspection +8 pp", "ИТ-директор": "IT Director", "ИТ склада ↑, коммунальные расходы −5%, просрочка ДЗ −5%": "warehouse IT ↑, utility costs −5%, AR overdue −5%", "Директор по правовым вопросам": "Legal Director", "штрафы надзорных органов −30%, возврат ДЗ по суду выше": "regulator fines −30%, higher AR recovery through litigation", "Промышленные гиганты": "Manufacturing giants", "Малый бизнес": "Small business", "Международные поставщики": "International suppliers", "EXW — забираем сами": "EXW — we collect", "CPT — до перевозчика": "CPT — to the carrier", "DDP — доставка поставщиком": "DDP — supplier delivers", "Дискретный (разовые закупки)": "Spot (one-off purchases)", "Среднесрочный (партнёрский)": "Medium-term (partner)", "Долгосрочный (стратегический)": "Long-term (strategic)", "Локальные ТК": "Local carriers", "Крупные ТК": "Major carriers", "Федеральные ТК": "Federal carriers", "Мировые ТК": "Global carriers", "Централизованная складская сеть": "Centralised warehouse network", "Распределённая складская сеть": "Distributed warehouse network", "Не ремонтировать": "No repair", "Текущий ремонт": "Routine repair", "Частичный капитальный": "Partial major overhaul", "Полный капитальный": "Full major overhaul", "Банк «Северный»": "Severny Bank", "Банк «Капитал-Инвест»": "Capital-Invest Bank", "Банк «Промкредит»": "Promkredit Bank", "требует IRR проекта ≥ 20% и залог ≥ 35% кредита; досрочное погашение разрешено; депозит только с выплатой % в конце": "requires project IRR ≥ 20% and collateral ≥ 35% of the loan; early repayment allowed; deposits pay interest only at maturity", "требует IRR ≥ 25% и залог ≥ 25%; досрочное погашение запрещено; депозиты с ежеполугодной выплатой % и досрочным изъятием": "requires IRR ≥ 25% and collateral ≥ 25%; early repayment not allowed; deposits pay interest semi-annually with early withdrawal", "требует IRR ≥ 30%, залог от 15%; обслуживание 5 млн/пол., без комиссии с оборота": "requires IRR ≥ 30%, collateral from 15%; servicing fee 5 mln per half-year, no turnover commission", "100% предоплата (всем, включая госзаказчиков)": "100% prepayment (all, including government customers)", "Отсрочка только госзаказчикам": "Payment deferral for government customers only", "Консервативная": "Conservative", "Умеренная": "Moderate", "Агрессивная": "Aggressive", "Без сконто": "No early-payment discount", "2/10 нетто 30": "2/10 net 30", "3/10 нетто 30": "3/10 net 30", "4/10 нетто 30": "4/10 net 30", "Нормальная": "Normal", "Труднореализуемая": "Hard to collect", "Сомнительная": "Doubtful", "Безнадёжная": "Bad (uncollectible)", "Гарантии виртуального собственника": "Virtual owner guarantees", "Поручительство собственников": "Shareholder guarantees", "Депозиты и банковские векселя": "Deposits and bank bills", "Ценные бумаги": "Securities", "Здания и помещения": "Buildings and premises", "Оборудование": "Equipment", "Запасы готовой продукции": "Finished goods inventory", "Политика нулевого дивиденда": "Zero-dividend policy", "максимальный": "maximum", "Распределение остатка после реинвестирования": "Residual distribution after reinvestment", "высокий": "high", "Фиксированный размер выплат (сумма)": "Fixed payment amount (sum)", "Минимальные фиксированные + % по итогам": "Minimum fixed + % of results", "средний": "medium", "Фиксированный % из чистой прибыли": "Fixed % of net profit", "низкий": "low", "Постоянное возрастание выплат": "Constant dividend growth", "минимальный": "minimum", "АО «ЭнергоСеть» (голубая фишка)": "JSC EnergoSet (blue chip)", "АО «Нефтегаз Восток» (голубая фишка)": "JSC Neftegaz Vostok (blue chip)", "АО «РитейлГрупп»": "JSC RetailGroup", "АО «БиоФарм» (2-й эшелон)": "JSC BioPharm (2nd tier)", "АО «Робототехника» (2-й эшелон)": "JSC Robotics (2nd tier)", "АО «АгроХолдинг» (2-й эшелон)": "JSC AgroHolding (2nd tier)", "Доверительное управление: ООО «Пай капитал» (голубые фишки)": "Trust management: LLC Pai Capital (blue chips)", "Доверительное управление: ООО «Пай инвест» (второй эшелон)": "Trust management: LLC Pai Invest (second tier)", "ОФЗ (государственные облигации)": "Government bonds (OFZ)", "Облигации АО «ЭнергоСеть»": "EnergoSet JSC bonds", "Облигации АО «Робототехника» (высокодоходные)": "Robotics JSC bonds (high-yield)", "Облигации АО «Нефтегаз Восток»": "Neftegaz Vostok JSC bonds", "Облигации АО «АгроХолдинг»": "AgroHolding JSC bonds", "ООО «Медиа Пульс» — рекламное агентство": "LLC Media Pulse — advertising agency", "эффективность рекламы +20%, узнаваемость брендов +8%": "advertising efficiency +20%, brand awareness +8%", "ООО «Инженерный центр» — разработчик технологий": "LLC Engineering Center — technology developer", "две производственные технологии и +10% к успеху ОКР": "two production technologies and +10% to R&D success", "Инвестбанк «Атлант»": "Investment Bank Atlant", "небольшой опыт; дешевле, но привлекает меньше инвесторов; только «максимальные усилия»": "limited experience; cheaper but attracts fewer investors; “best efforts” only", "Инвестбанк «Меридиан»": "Investment Bank Meridian", "средний опыт; только «максимальные усилия»": "moderate experience; “best efforts” only", "Инвестбанк «Глобал Кэпитал»": "Investment Bank Global Capital", "большой опыт, широкий круг инвесторов; доступно «твёрдое обязательство»": "extensive experience, broad investor base; “firm commitment” available", "январь": "January", "февраль": "February", "март": "March", "апрель": "April", "май": "May", "июнь": "June", "июль": "July", "август": "August", "сентябрь": "September", "октябрь": "October", "ноябрь": "November", "декабрь": "December", "Государство объявило программу закупок техники": "Government announces equipment procurement programme", "Крупные компании урезают бюджеты на технику": "Large companies cut equipment budgets", "Рост доходов населения поддерживает потребительский спрос": "Rising household incomes support consumer demand", "Подорожали комплектующие из-за проблем с логистикой": "Components become more expensive due to logistics problems", "Профсоюзы требуют повышения зарплат в отрасли": "Unions demand wage increases in the industry", "Заработная плата": "Salary", "Доп. обязательства (соцпакет)": "Additional benefits (social package)", "Безопасность труда": "Workplace safety", "Трудовая нагрузка": "Workload", "Бренд компании": "Company brand", "Курсы креативности": "Creativity courses", "Не направлять": "Do not send", "Краткосрочные": "Short-term", "Среднесрочные": "Medium-term", "Долгосрочные": "Long-term", "Курсы моральных качеств": "Moral qualities courses", "Программа №1": "Programme No. 1", "Программа №2": "Programme No. 2", "Программа №3": "Programme No. 3", "Курсы тайм-менеджмента и организованности": "Time management and organisation courses", "Велодрайв": "Velodrive", "Премиум Мотор": "Premium Motor", "Технопарк": "Technopark", "Сталь и Ко": "Steel & Co", "Аэроплан": "Aeroplan", "Кредит на создание предприятия": "Business setup loan", "нужна квалификация ИТР не ниже 30%": "engineering staff qualification must be at least 30%", "нужна квалификация ИТР не ниже 50%": "engineering staff qualification must be at least 50%", "нужна квалификация ИТР не ниже 70%": "engineering staff qualification must be at least 70%", "нужны пройденные этапы «практика» и «целевая подготовка» сотрудничества с вузами": "university partnership stages “internship” and “targeted training” must be completed", "нужно: лояльность > 60%, моральные качества > 40%, доля молодёжи > 40%": "requires: loyalty > 60%, moral qualities > 40%, share of young people > 40%", "сначала создайте кадровый резерв": "create a talent pool first", "сначала закажите «Анализ потенциальной ёмкости рынка»": "order “Potential market capacity analysis” first", "сначала закажите «Анализ общей доли рынка»": "order “Overall market share analysis” first", "нужен работающий интернет-магазин": "a working online store is required", "развитость сети своих магазинов должна быть не ниже 30%": "own-store network development level must be at least 30%", "развитость дилерской сети должна быть не ниже 30%": "dealer network development level must be at least 30%", "Моя компания": "My company", "Коэфф. абсолютной ликвидности": "Absolute liquidity ratio", "Коэфф. быстрой ликвидности": "Quick liquidity ratio", "Коэфф. текущей ликвидности": "Current liquidity ratio", "Коэфф. капитализации": "Capitalisation ratio", "Коэфф. автономии": "Autonomy ratio", "Коэфф. финансовой устойчивости": "Financial stability ratio", "Рентабельность активов": "Return on assets", "Оборачиваемость дебиторской задолженности": "Accounts receivable turnover", "Опыт работы (квалификация АУП)": "Track record (manager qualification)", "Эффективность управления (место в рейтинге)": "Management effectiveness (rating position)", "Узнаваемость бренда": "Brand awareness", "Положение в отрасли (доля рынка)": "Industry position (market share)", "Диверсификация": "Diversification", "Собственник": "Owner", "Чистая прибыль": "Net profit", "Дивиденды (накопл.)": "Dividends (cumulative)", "Балансовая оценка": "Book value", "Δ балансовой оценки, %": "Δ book value, %", "Рыночная стоимость": "Market value", "Бизнес": "Business", "Рост продаж, %": "Sales growth, %", "Выручка": "Revenue", "Доля рынка": "Market share", "Финансы": "Finance", "Абс. ликвидность": "Absolute liquidity", "Быстрая ликвидность": "Quick liquidity", "Текущая ликвидность": "Current liquidity", "Фин. устойчивость": "Financial stability", "Независимость": "Independence", "Оборачиваемость ДЗ (дн.)": "AR turnover (days)", "Оборачиваемость КЗ (дн.)": "AP turnover (days)", "Кредитоспособность": "Creditworthiness", "Z-счёт": "Z-score", "Штрафы и пени": "Fines and penalties", "Инвестор": "Investor", "Δ цены акции, %": "Δ share price, %", "Δ дивидендов": "Δ dividends", "Доходность прибыли (E/P)": "Earnings yield (E/P)", "Перспектива": "Prospects", "Квалификация персонала": "Staff qualification", "Инвестиции в мощности, сотни млн ₽": "Capacity investment, hundreds of mln ₽", "Технологии, %": "Technology, %", "Стратегические партнёры, %": "Strategic partners, %", "Бренд, %": "Brand, %", "Продукт, балл": "Product, score", "Доходность акционеров (TSR)": "Shareholder return (TSR)", "TSR, % годовых": "TSR, % p.a.", "Рост цены акции, %": "Share price growth, %", "Дивиденды, % от начальной стоимости": "Dividends, % of initial value", "Экономическая прибыль": "Economic profit", "Накопленная экономическая прибыль, млн": "Cumulative economic profit, mln", "ROIC − WACC (посл. год), п.п.": "ROIC − WACC (last year), pp", "Экономическая прибыль за последний год, млн": "Economic profit for the last year, mln", "Денежный поток": "Cash flow", "Накопленный свободный денежный поток, млн": "Cumulative free cash flow, mln", "FCF за последний год, млн": "FCF for the last year, mln", "Конверсия прибыли в деньги (FCF/ЧП)": "Cash conversion of profit (FCF/NP)", "Финансовый риск": "Financial risk", "Кредитный рейтинг": "Credit rating", "Вероятность дефолта, %": "Probability of default, %", "Чистый долг / EBITDA": "Net debt / EBITDA", "Покрытие процентов": "Interest coverage", "Периоды с просрочкой": "Periods with overdue", "Клиенты, персонал, общество": "Customers, staff, society", "Удовлетворённость клиентов, %": "Customer satisfaction, %", "Удовлетворённость персонала, %": "Employee satisfaction, %", "Происшествия (накопл.)": "Accidents (cumulative)", "Штрафы и пени, млн": "Fines and penalties, mln", "Стратегическая позиция": "Strategic position", "Доля в выручке отрасли, %": "Share of industry revenue, %", "Узнаваемость бренда, %": "Brand awareness, %", "Качество продукта, балл": "Product quality, score", "Инвестиции в мощности, млн": "Capacity investment, mln", "Вектор": "Vector", "Мистер Белый": "Mr. White", "Мистер Блондин": "Mr. Blonde", "Мистер Оранжевый": "Mr. Orange", "Мистер Коричневый": "Mr. Brown", "Мистер Розовый": "Mr. Pink", "Джо Кэбот": "Joe Cabot", "Смартфон": "Smartphone", "Ноутбук": "Laptop", "Сервер": "Server", "ООО «Нотех» — производитель ноутбуков": "LLC Notech — laptop manufacturer", "опытный образец и линия ноутбуков на 5 000 ед., свойства продукта 5/10": "prototype and a laptop line of 5,000 units, product properties 5/10", "Обновление модельного ряда: спрос на смартфоны вырос": "New model line: demand for smartphones is rising", "Слабый интерес к новинкам: продажи смартфонов снизились": "Weak interest in new models: smartphone sales have fallen", "Корпоративные закупки: спрос на ноутбуки растёт": "Corporate procurement: demand for laptops is rising", "Сбои поставок процессоров: спрос на ноутбуки снизился": "Processor supply disruptions: demand for laptops has fallen", "Рост облачных проектов: спрос на серверы вырос": "Growth in cloud projects: demand for servers is rising"};
 const DICT_LOWER = {};
 for (const k in DICT) DICT_LOWER[k.toLowerCase()] = DICT[k];
 const UNTR = (typeof window !== 'undefined' ? (window.__untr = window.__untr || new Set()) : new Set());
@@ -3569,6 +3705,8 @@ const NOTE_PATTERNS = [
   [/^(.+?) не берёт твёрдых обязательств — размещение по схеме «максимальные усилия»$/, (m) => t(m[1]) + ' does not underwrite on a firm basis — offering on a "best efforts" basis'],
   [/^IPO \((.+?)\): размещено (.+?)% акций по (.+?) ₽ \(недооценка (.+?)%\), привлечено (.+?) млн ₽ \(спрос инвесторов (.+?) ₽\/акц\.\)$/, (m) => 'IPO (' + t(m[1]) + '): ' + m[2] + '% of shares placed at ' + m[3] + ' ₽ (underpricing ' + m[4] + '%), raised ' + m[5] + ' RUB m (investor demand ' + m[6] + ' ₽/share)'],
   [/^Поставщики сокращают отсрочку платежа: (.+?) дн\.$/, (m) => 'Suppliers are cutting payment terms: ' + m[1] + ' days'],
+  [/^Ограничение вычета процентов \(30% EBITDA\): (.+?) млн ₽ процентов не уменьшили налог и перенесены на будущие периоды$/, (m) => 'Interest deduction cap (30% EBITDA): ' + m[1] + ' mln RUB of interest did not reduce the tax and is carried forward'],
+  [/^Обесценение гудвила по IAS 36: (.+?) млн ₽ — возмещаемая стоимость ниже балансового капитала$/, (m) => 'Goodwill impairment under IAS 36: ' + m[1] + ' mln RUB — recoverable value below book equity'],
   [/^Доп\. эмиссия заблокирована владельцем блокирующего пакета \((.+)\)$/, (m) => 'Additional issue blocked by the blocking-stake holder (' + t(m[1]) + ')'],
   [/^Доп\. эмиссия: (.+?) млн акций по (.+?) ₽, привлечено (.+?) млн ₽ \(доли акционеров размыты\)$/, (m) => 'Additional issue: ' + m[1] + ' m shares at ' + m[2] + ' ₽, raised ' + m[3] + ' RUB m (shareholders diluted)'],
   [/^Смена дивидендной политики заблокирована владельцем пакета (.+?)% \((.+)\)$/, (m) => 'Dividend policy change blocked by the holder of a ' + m[1] + '% stake (' + t(m[2]) + ')'],
@@ -6269,7 +6407,7 @@ function ipoTab(fv) {
     + kv(t('Доходный метод: FCFF по WACC (45%)', 'Income method: FCFF at WACC (45%)'), fm(fv.dcf) + ' ' + MU() + ' (WACC ' + pct(fv.wacc || 0) + ')')
     + kv(t('Справедливая стоимость компании', 'Fair value of the company'), fm(fv.fv) + ' ' + MU())
     + kv(t('Дисконт за неликвидность (DLOM)', 'Discount for lack of marketability (DLOM)'), pct(fv.dlom || 0))
-    + kv(t('Ожидаемая недооценка размещения', 'Expected offering underpricing'), pct(ipoUnderpricing(S.macro, bank)))
+    + kv(t('Ожидаемая недооценка размещения', 'Expected offering underpricing'), pct(ipoUnderpricing(S.macro, bank, c, S)))
     + kv(t('На одну акцию', 'Per share'), fmt(fvps, 2) + ' ₽')
     + kv(t('Акций в обращении', 'Shares outstanding'), fmt(c.shares, 1) + ' ' + MS())
     + kv(t('Настроение инвесторов (политика × доверие)', 'Investor sentiment (policy × trust)'), fmt(sentiment, 2))
