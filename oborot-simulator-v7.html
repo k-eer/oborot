@@ -4073,6 +4073,7 @@ function render() {
   try { main = v(); } catch (err) { console.error(err); main = `<div class="card"><h3 class="card-title">${t('Не удалось отобразить экран', 'Could not render this screen')}</h3><p class="muted">${esc(err && err.message)}</p></div>`; }
   const tb = topbar(c, over), sb = sidebar(over), rl = over ? '' : forecastPanel();
   const app = $('#app'), shell = $('#shell');
+  if (!app) return;
   const y = window.scrollY;
   const sOld = $('#sidebar'), rOld = $('#rail');
   const scSide = sOld ? sOld.scrollTop : 0, scRail = rOld ? rOld.scrollTop : 0;
