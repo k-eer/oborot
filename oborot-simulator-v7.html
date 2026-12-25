@@ -2,7 +2,10 @@
 <html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Оборот — пошаговый бизнес-симулятор: маркетинг, производство, персонал, финансы, стратегия. Turnover — turn-based business simulator.">
 <title>Оборот — бизнес-симулятор</title>
@@ -356,6 +359,93 @@ abbr.term{text-decoration:underline dotted var(--line-2);text-underline-offset:3
   .page-title{font-size:19px}
   .modal{max-height:96vh}
   .card{padding:12px}
+}
+/* ===== v8 — мобильная оптимизация ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior-y:none}
+body.modal-open{overflow:hidden}
+button,a,input,select,textarea,summary,.nav-item,.tab,.palette-item,.menu button,.seg button,.kpi-chip{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.topbar{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+.sidebar,.rail,.modal-body,.palette-list{overscroll-behavior:contain}
+.tablewrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.tabs::-webkit-scrollbar,.kpi-strip::-webkit-scrollbar{height:0;width:0}
+.stepper .step-txt{display:none}
+.btn,.icon-btn,.nav-item,.tab,.seg button,.menu button,.mobbar button{-webkit-user-select:none;user-select:none}
+.mobbar{display:none}
+.scrim{display:none}
+.menu .menu-lang{display:flex;gap:6px;padding:4px 2px}
+.menu .menu-lang button{width:auto;flex:1;justify-content:center;padding:8px;border:1px solid var(--line);font-weight:700;font-size:12px;color:var(--muted)}
+.menu .menu-lang button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+
+@media (max-width:1360px){
+  .scrim{display:block;position:fixed;inset:0;z-index:65;background:rgba(9,13,22,.5);opacity:0;pointer-events:none;transition:opacity .18s}
+  body.drawer-open .scrim{opacity:1;pointer-events:auto}
+  .rail{will-change:transform;backface-visibility:hidden}
+}
+@media (max-width:980px){
+  html input,html select,html textarea{font-size:16px}
+  :root{--top:calc(52px + env(safe-area-inset-top,0px))}
+  .topbar{gap:8px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+  .brand .logo{width:30px;height:30px;font-size:14px;border-radius:8px}
+  .brand .name{font-size:13px}
+  .stepper{padding:3px 7px}
+  .stepper .step{display:none}
+  .stepper .step-txt{display:inline-block;font-size:12px;font-weight:700}
+  .kpi-strip{max-width:52vw;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .content{padding:14px 12px calc(96px + env(safe-area-inset-bottom,0px))}
+  .nav-item{min-height:46px;padding:11px 10px}
+  .nav-group{margin-bottom:10px}
+  .nav-group-title{padding:2px 10px 6px}
+  .sidebar{width:min(320px,88vw);height:calc(100vh - var(--top));height:calc(100dvh - var(--top));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+  .btn{min-height:42px;padding:9px 13px}
+  .btn.sm{min-height:34px;padding:6px 10px}
+  .icon-btn{width:40px;height:40px}
+  .ic{width:20px;height:20px;vertical-align:-3px}
+  .ic.lg{width:24px;height:24px}
+  .top-end,.rail-toggle{display:none}
+  .card{padding:12px}
+  .kpi{padding:10px 12px}
+  .kpi .v{font-size:19px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .seg-prod{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .seg-prod button{white-space:nowrap}
+  .modal .card.flush{overflow-x:auto}
+  .tabs .tab{white-space:nowrap;padding:8px 10px}
+  .modal-bg{padding:0;align-items:flex-end;justify-items:stretch}
+  .modal,.modal.lg,.modal.sm{max-width:none;width:100%;min-width:0;max-width:100%;border-radius:16px 16px 0 0;max-height:92vh;max-height:92dvh}
+  .modal-head{position:sticky;top:0;z-index:2;background:var(--surface);padding-top:14px}
+  .modal-body{padding-bottom:12px}
+  .modal-foot{position:sticky;bottom:0;background:var(--surface);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .palette{padding:0}
+  .palette-box{max-width:none;border-radius:0;max-height:100vh;max-height:100dvh;height:100vh;height:100dvh}
+  .rail{left:0;right:0;top:auto;bottom:0;width:auto;height:auto;max-height:86vh;max-height:86dvh;border-left:0;border-radius:16px 16px 0 0;transform:translateY(102%);z-index:90}
+  .rail.open{transform:none}
+  .rail-foot{position:sticky;bottom:0;background:var(--surface);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .mobbar{position:fixed;left:0;right:0;bottom:0;z-index:80;display:flex;align-items:center;gap:8px;padding:8px max(10px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(16,24,40,.09)}
+  body.drawer-open .mobbar{display:none}
+  table.tbl{font-size:12.5px}
+  table.tbl th,table.tbl td{padding:6px 8px}
+}
+@media (max-width:700px){
+  table.tbl th:first-child,table.tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line)}
+  table.tbl th:first-child{z-index:3;background:var(--surface-2)}
+  table.tbl tbody tr:hover td:first-child{background:var(--surface-2)}
+  table.tbl tr.me td:first-child{background:var(--accent-soft)}
+  table.tbl tr.total td:first-child{background:var(--surface-2)}
+  table.tbl tr.sec td:first-child{background:var(--surface-3)}
+  table.tbl.freeze td:first-child,table.tbl.freeze th:first-child{background:var(--surface)}
+  table.tbl.freeze tr.me td:first-child{background:var(--accent-soft)}
+}
+@media (max-width:620px){
+  .top-theme,.top-lang{display:none}
+  .page-title{font-size:19px}
+  .modal{max-height:96vh;max-height:96dvh}
+  .card{padding:12px 11px}
+  .page-head{gap:10px}
+}
+@media (max-width:420px){
+  .brand .name{display:none}
+  .stepper .step-txt{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{.topbar,.sidebar,.rail,.btn{display:none!important}.shell{display:block}.content{padding:0}}
@@ -3926,16 +4016,18 @@ function menuHtml() {
     <div class="sep"></div>
     ${it('level', 'sliders', isBasic() ? 'Режим: упрощённый → полный' : 'Режим: полный → упрощённый', isBasic() ? 'Mode: simplified → full' : 'Mode: full → simplified')}
     ${it('theme', isDark() ? 'sun' : 'moon', isDark() ? 'Светлая тема' : 'Тёмная тема', isDark() ? 'Light theme' : 'Dark theme')}
+    <div class="sep"></div>
+    <div class="menu-lang"><button data-act="lang" data-arg="ru" class="${LANG === 'ru' ? 'on' : ''}">RU</button><button data-act="lang" data-arg="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div>
   </div>`;
 }
 function topbar(c, over) {
   const steps = Array.from({ length: S.maxPeriods }, (_, i) => `<i class="step ${i + 1 < S.period ? 'done' : i + 1 === S.period ? 'now' : ''}"></i>`).join('');
   const rt = S.rating ? S.rating.find((x) => x.isPlayer) : null;
   const chip = (l, v, cls = '', extra = '') => `<div class="kpi-chip ${cls} ${extra}"><span class="l">${l}</span><span class="v">${v}</span></div>`;
-  return `<header class="topbar">
+  return `<header class="topbar" id="topbar">
     <button class="icon-btn mob-only" data-act="nav" aria-label="${t('Меню', 'Menu')}">${icon('menu')}</button>
     <div class="brand"><div class="logo">${LANG === 'ru' ? 'О' : 'T'}</div><div class="name">${t('ОБОРОТ', 'TURNOVER')}<small>${esc(c.name)}</small></div></div>
-    <div class="stepper" title="${t('Ход', 'Turn')} ${Math.min(S.period, S.maxPeriods)} ${t('из', 'of')} ${S.maxPeriods}"><span class="lbl">${over ? t('Игра завершена', 'Game over') : periodName(S.period)}</span>${steps}</div>
+    <div class="stepper" title="${t('Ход', 'Turn')} ${Math.min(S.period, S.maxPeriods)} ${t('из', 'of')} ${S.maxPeriods}"><span class="lbl">${over ? t('Игра завершена', 'Game over') : periodName(S.period)}</span><span class="step-txt">${Math.min(S.period, S.maxPeriods)}/${S.maxPeriods}</span>${steps}</div>
     <div class="kpi-strip">
       ${chip(t('Деньги', 'Cash'), fm(c.cash) + ' ' + MU(), c.overdraft > 0 ? 'bad' : '')}
       ${c.overdraft > 0 ? chip(t('Овердрафт', 'Overdraft'), fm(c.overdraft), 'bad', 'hide-sm') : ''}
@@ -3945,39 +4037,67 @@ function topbar(c, over) {
     </div>
     <div class="topbar-actions">
       <button class="icon-btn" data-act="palette" title="${t('Поиск по разделам, мерам и терминам (Ctrl+K)', 'Search sections, measures and terms (Ctrl+K)')}" aria-label="${t('Поиск', 'Search')}">${icon('search')}</button>
-      <div class="seg" role="group" aria-label="Language"><button data-act="lang" data-arg="ru" class="${LANG === 'ru' ? 'on' : ''}">RU</button><button data-act="lang" data-arg="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div>
+      <div class="seg top-lang" role="group" aria-label="Language"><button data-act="lang" data-arg="ru" class="${LANG === 'ru' ? 'on' : ''}">RU</button><button data-act="lang" data-arg="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div>
       <button class="icon-btn rail-toggle" data-act="rail" title="${t('Прогноз и предупреждения', 'Forecast and warnings')}" aria-label="${t('Прогноз', 'Forecast')}">${icon('calc')}</button>
-      <button class="icon-btn" data-act="theme" title="${isDark() ? t('Светлая тема', 'Light theme') : t('Тёмная тема', 'Dark theme')}" aria-label="${t('Тема', 'Theme')}">${icon(isDark() ? 'sun' : 'moon')}</button>
+      <button class="icon-btn top-theme" data-act="theme" title="${isDark() ? t('Светлая тема', 'Light theme') : t('Тёмная тема', 'Dark theme')}" aria-label="${t('Тема', 'Theme')}">${icon(isDark() ? 'sun' : 'moon')}</button>
       <div class="menu-wrap"><button class="icon-btn" data-act="menu" aria-label="${t('Меню', 'Menu')}" aria-expanded="${MENU_OPEN}">${icon('more')}</button>${MENU_OPEN ? menuHtml() : ''}</div>
-      <button class="btn primary" data-act="end">${icon('play')}<span class="hide-xs">${t('Завершить период', 'End period')}</span></button>
+      <button class="btn primary top-end" data-act="end">${icon('play')}<span class="hide-xs">${t('Завершить период', 'End period')}</span></button>
     </div>
   </header>`;
 }
 function sidebar(over) {
   const al = alertsByView();
   const item = (id, ic, label) => { const a = al[id]; return `<button class="nav-item ${VIEW === id ? 'on' : ''}" data-act="view" data-arg="${id}">${icon(ic)}<span>${label}</span>${a ? `<span class="nav-badge ${a.bad ? 'bad' : ''}" title="${t('Предупреждений', 'Warnings')}: ${a.n}">${a.n}</span>` : ''}</button>`; };
-  return `<nav class="sidebar ${NAV_OPEN ? 'open' : ''}" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${NAV.map((g) => `<div class="nav-group"><div class="nav-group-title">${t(g.ru, g.en)}</div>${over && g.g === 'company' ? item('final', 'flag', t('Итоги игры', 'Game results')) : ''}${g.items.map((it) => item(it.id, it.icon, it.name())).join('')}</div>`).join('')}</nav>`;
+  return `<nav class="sidebar" id="sidebar" aria-label="${t('Разделы', 'Sections')}">${NAV.map((g) => `<div class="nav-group"><div class="nav-group-title">${t(g.ru, g.en)}</div>${over && g.g === 'company' ? item('final', 'flag', t('Итоги игры', 'Game results')) : ''}${g.items.map((it) => item(it.id, it.icon, it.name())).join('')}</div>`).join('')}</nav>`;
 }
 
 /* ---------- отрисовка ---------- */
 function captureFocus() { const el = document.activeElement; if (!el || !el.dataset || !el.dataset.k || !el.closest || !el.closest('#app')) return null; return { k: el.dataset.k }; }
 function restoreFocus(f) { if (!f) return; const el = Array.from(document.querySelectorAll('#app [data-k]')).find((x) => x.dataset.k === f.k); if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* элемент не фокусируется */ } } }
+let lastTb = '', lastSb = '', lastMain = '', lastRl = '', lastOver = null;
+function mobileBar() {
+  return `<div class="mobbar" id="mobbar">
+    <button class="btn" data-act="rail" aria-label="${t('Прогноз и предупреждения', 'Forecast and warnings')}">${icon('calc')}<span>${t('Прогноз', 'Forecast')}</span></button>
+    <button class="btn primary grow" data-act="end">${icon('play')}<span>${t('Завершить период', 'End period')}</span></button>
+  </div>`;
+}
 function render() {
   if (!S) return;
   const c = me(), over = isOver();
   document.body.classList.toggle('view-map', VIEW === 'map');
+  document.body.classList.toggle('drawer-open', !!(NAV_OPEN || RAIL_OPEN));
   for (const k in TECHS) D().techEquip[k] = D().techEquip[k] || {};
-  const sb = $('#sidebar'), rl = $('#rail');
-  const sc = { side: sb ? sb.scrollTop : 0, rail: rl ? rl.scrollTop : 0, tw: Array.from(document.querySelectorAll('.tablewrap')).map((e) => [e.scrollLeft, e.scrollTop]), y: window.scrollY };
   const f = captureFocus();
   const v = views[VIEW] || views.overview;
   let main = '';
   try { main = v(); } catch (err) { console.error(err); main = `<div class="card"><h3 class="card-title">${t('Не удалось отобразить экран', 'Could not render this screen')}</h3><p class="muted">${esc(err && err.message)}</p></div>`; }
-  $('#app').innerHTML = topbar(c, over) + `<div class="shell ${over ? 'no-rail' : ''}">${sidebar(over)}<main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail ${RAIL_OPEN ? 'open' : ''}" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${forecastPanel()}</aside>`}</div>`;
-  const sb2 = $('#sidebar'), rl2 = $('#rail'); if (sb2) sb2.scrollTop = sc.side; if (rl2) rl2.scrollTop = sc.rail;
-  Array.from(document.querySelectorAll('.tablewrap')).forEach((e, i) => { if (sc.tw[i]) { e.scrollLeft = sc.tw[i][0]; e.scrollTop = sc.tw[i][1]; } });
-  if (typeof window !== 'undefined' && VIEW === 'map' && typeof window.__imapMount === 'function') { try { window.__imapMount(); } catch (err) { console.error(err); } }
-  window.scrollTo(0, sc.y);
+  const tb = topbar(c, over), sb = sidebar(over), rl = over ? '' : forecastPanel();
+  const app = $('#app'), shell = $('#shell');
+  const y = window.scrollY;
+  const sOld = $('#sidebar'), rOld = $('#rail');
+  const scSide = sOld ? sOld.scrollTop : 0, scRail = rOld ? rOld.scrollTop : 0;
+  const mOld = $('#main');
+  const tw = mOld ? Array.from(mOld.querySelectorAll('.tablewrap')).map((e) => [e.scrollLeft, e.scrollTop]) : [];
+  const mainChanged = main !== lastMain;
+  const full = !app || !shell || over !== lastOver;
+  if (full) {
+    app.innerHTML = tb + `<div class="shell ${over ? 'no-rail' : ''}" id="shell"><div class="scrim" data-act="closeDrawer"></div>${sb}<main class="content" id="main">${main}</main>${over ? '' : `<aside class="rail" id="rail" aria-label="${t('Прогноз', 'Forecast')}">${rl}</aside>`}</div>` + mobileBar();
+    const sNew = $('#sidebar'), rNew = $('#rail');
+    if (sNew) sNew.scrollTop = scSide; if (rNew) rNew.scrollTop = scRail;
+    lastTb = tb; lastSb = sb; lastMain = main; lastRl = rl; lastOver = over;
+  } else {
+    const tEl = $('#topbar'), sEl = $('#sidebar'), mEl = $('#main'), rEl = $('#rail');
+    if (tEl && tb !== lastTb) { tEl.innerHTML = tb; lastTb = tb; }
+    if (sEl && sb !== lastSb) { const st = sEl.scrollTop; sEl.innerHTML = sb; sEl.scrollTop = st; lastSb = sb; }
+    if (mEl && mainChanged) { mEl.innerHTML = main; lastMain = main; }
+    if (rEl && rl !== lastRl) { const st = rEl.scrollTop; rEl.innerHTML = rl; rEl.scrollTop = st; lastRl = rl; }
+    Array.from((mEl || document).querySelectorAll('.tablewrap')).forEach((e, i) => { if (tw[i]) { e.scrollLeft = tw[i][0]; e.scrollTop = tw[i][1]; } });
+  }
+  const sEl = $('#sidebar'), rEl = $('#rail');
+  if (sEl) sEl.classList.toggle('open', !!NAV_OPEN);
+  if (rEl) rEl.classList.toggle('open', !!RAIL_OPEN);
+  if (full || mainChanged) { if (typeof window !== 'undefined' && VIEW === 'map' && typeof window.__imapMount === 'function') { try { window.__imapMount(); } catch (err) { console.error(err); } } }
+  window.scrollTo(0, y);
   restoreFocus(f);
 }
 
@@ -3990,16 +4110,21 @@ function openModal(o) {
   const bg = document.createElement('div'); bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal ${o.size || ''}" role="dialog" aria-modal="true"><div class="modal-head"><h2>${o.title}</h2><button class="icon-btn" data-act="closeModal" aria-label="${t('Закрыть', 'Close')}">${icon('x')}</button></div><div class="modal-body">${o.body}</div>${o.foot ? `<div class="modal-foot">${o.foot}</div>` : ''}</div>`;
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) closeModal(); });
-  document.body.appendChild(bg); MODAL = { bg };
+  document.body.appendChild(bg); document.body.classList.add('modal-open'); MODAL = { bg };
   if (o.onMount) o.onMount(bg);
   const f = bg.querySelector('[data-autofocus]') || bg.querySelector('input,select,button.primary,button'); if (f) { try { f.focus(); } catch (e) { /* не фокусируется */ } }
   return bg;
 }
-function closeModal() { if (MODAL) { MODAL.bg.remove(); MODAL = null; } }
+function closeModal() { if (MODAL) { MODAL.bg.remove(); MODAL = null; document.body.classList.remove('modal-open'); } }
 function toast(msg) { let w = $('.toast-wrap'); if (!w) { w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); } const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; w.appendChild(el); setTimeout(() => el.remove(), 2600); }
 
 /* ---------- сохранение ---------- */
-function saveLocal() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* нет доступа к хранилищу */ } }
+let saveTimer = null;
+function saveLocal() { clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 400); }
+function flushSave() { clearTimeout(saveTimer); if (!S) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* нет доступа к хранилищу */ } }
+window.addEventListener('pagehide', flushSave);
+window.addEventListener('beforeunload', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 function loadLocal() { try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 function exportSave() { const b = new Blob([JSON.stringify(S)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oborot-${me().name.replace(/\s+/g, '_')}-p${S.period}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(t('Сохранение выгружено в файл', 'Save exported to a file')); }
 function importSave(f) { const fr = new FileReader(); fr.onload = () => { try { const st = JSON.parse(fr.result); if (!st.companies || (st.version !== 6 && st.version !== 7)) throw 0; S = st.version === 6 ? migrateState(st) : st; restoreGlobals(); if (!S.snap) snapDecisions(); saveLocal(); runForecast(); VIEW = isOver() ? 'final' : 'overview'; render(); toast(t('Игра загружена', 'Game loaded')); } catch (e) { alert(t('Не удалось прочитать файл сохранения (нужно сохранение версии 6 или 7)', 'Could not read the save file (a version 6 or 7 save is required)')); } }; fr.readAsText(f); }
@@ -4169,6 +4294,7 @@ const ACTS = {
   level: () => { MENU_OPEN = false; setLevel(isBasic() ? 'full' : 'basic'); if (MODAL) { const b = MODAL.bg.querySelector('[data-act="level"]'); if (b) b.textContent = isBasic() ? t('Включить полный режим', 'Switch to full mode') : t('Включить упрощённый режим', 'Switch to simplified mode'); } },
   menu: () => { MENU_OPEN = !MENU_OPEN; render(); },
   nav: () => { NAV_OPEN = !NAV_OPEN; RAIL_OPEN = false; render(); },
+  closeDrawer: () => { NAV_OPEN = false; RAIL_OPEN = false; render(); },
   rail: () => { RAIL_OPEN = !RAIL_OPEN; NAV_OPEN = false; render(); },
   palette: () => openPalette(),
   palGo: (a) => { if (PALETTE) PALETTE.pick(+a.dataset.arg); },
@@ -4198,6 +4324,37 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (PALETTE) closePalette(); else if (MODAL) closeModal(); else if (MENU_OPEN || NAV_OPEN || RAIL_OPEN) { MENU_OPEN = NAV_OPEN = RAIL_OPEN = false; render(); } }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (PALETTE) closePalette(); else openPalette(); }
 });
+
+/* ---------- мобильные жесты: свайп открывает/закрывает боковые панели ---------- */
+(function () {
+  const EDGE = 26, SWIPE = 60;
+  let sx = 0, sy = 0, mode = null, tracking = false;
+  const busy = () => !!(MODAL || PALETTE || MENU_OPEN);
+  const inScroller = (el) => !!(el && el.closest && el.closest('.tablewrap,.tabs,.imap-viewport,.palette-list,.modal-body'));
+  document.addEventListener('touchstart', (e) => {
+    if (busy() || document.body.classList.contains('view-map')) return;
+    const t = e.touches[0]; if (!t) return;
+    sx = t.clientX; sy = t.clientY; mode = null;
+    if (inScroller(e.target)) { tracking = false; return; }
+    tracking = true;
+    if (NAV_OPEN) mode = 'close-nav';
+    else if (RAIL_OPEN) mode = 'close-rail';
+    else if (sx <= EDGE) mode = 'open-nav';
+    else if (sx >= window.innerWidth - EDGE) mode = 'open-rail';
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!tracking || !mode) { tracking = false; mode = null; return; }
+    const t = e.changedTouches[0]; const m = mode; tracking = false; mode = null;
+    if (!t) return;
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < SWIPE || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (m === 'open-nav' && dx > 0) { NAV_OPEN = true; RAIL_OPEN = false; render(); }
+    else if (m === 'close-nav' && dx < 0) { NAV_OPEN = false; render(); }
+    else if (m === 'open-rail' && dx < 0) { RAIL_OPEN = true; NAV_OPEN = false; render(); }
+    else if (m === 'close-rail' && dx > 0) { RAIL_OPEN = false; render(); }
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { tracking = false; mode = null; }, { passive: true });
+})();
 /* подсказки */
 function tipShow(el, x, y) {
   const tp = $('#tooltip'); if (!tp) return;
@@ -4210,7 +4367,12 @@ function tipShow(el, x, y) {
   if (left + r.width > innerWidth - 8) left = innerWidth - r.width - 8; if (top + r.height > innerHeight - 8) top = y - r.height - 10;
   tp.style.left = Math.max(8, left) + 'px'; tp.style.top = Math.max(8, top) + 'px';
 }
-document.addEventListener('mousemove', (e) => { const el = e.target.closest ? e.target.closest('[data-tip],[data-term]') : null; const tp = $('#tooltip'); if (!el) { if (tp) tp.classList.remove('on'); return; } tipShow(el, e.clientX, e.clientY); });
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest ? e.target.closest('[data-tip],[data-term]') : null; const tp = $('#tooltip'); if (!el) { if (tp) tp.classList.remove('on'); return; } tipShow(el, e.clientX, e.clientY); });
+/* долгое нажатие на телефоне показывает подсказку */
+let tipTimer = null;
+document.addEventListener('touchstart', (e) => { const el = e.target.closest ? e.target.closest('[data-tip],[data-term]') : null; if (!el) return; const tt = e.touches[0]; if (!tt) return; clearTimeout(tipTimer); tipTimer = setTimeout(() => tipShow(el, tt.clientX, tt.clientY), 450); }, { passive: true });
+document.addEventListener('touchmove', () => { clearTimeout(tipTimer); }, { passive: true });
+document.addEventListener('touchend', () => { clearTimeout(tipTimer); const tp = $('#tooltip'); if (tp) tp.classList.remove('on'); }, { passive: true });
 
 /* ---------- запуск ---------- */
 function boot() {
@@ -7318,7 +7480,8 @@ body.view-map .rail-toggle{display:none}
   .imap-side-scroll{max-height:136px}
 }
 @media (max-width:620px){
-  .imap-stat{padding:7px 11px;min-width:96px}
+  .imap-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .imap-stat{padding:7px 11px;min-width:0}
   .imap-stat b{font-size:15.5px}
   .imap-legend{display:none}
   .imap-canvas{height:450px;min-height:0}
