@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GAME = path.join(__dirname, 'oborot-simulator-v7.html');
 
-const FN = ['newGame','advance','forecastPlayer','mulberry32','studentT','stdNorm','assetsTotal','liabTotal','equity','genMacro','migrateState','bankRate','costOfCapital','mods','needStaff','unitVarCost','fairValue','mlLocalElasticity','mlWeights','mlOutsideShift','PRODUCTS','PKEYS','SKEYS','STAFF','SUPPLIERS','CONTRACTS','ML_CLUSTERS','ML_REF','MODEL','MEASURES','WAGE','HIRE_EFF','NAV','UNTR','t','tn','SIM_DICT','NOTE_PATTERNS','DICT','GLOSSARY','views','MIN_ORDER','newCompany','defaultDecisions','buildReport','marketInfo','researchResults','balanceSheet','snapDecisions','sum','avg','clamp','deep'];
+const FN = ['newGame','advance','forecastPlayer','mulberry32','studentT','stdNorm','marketPrice','fairValue','assetsTotal','liabTotal','equity','genMacro','migrateState','bankRate','costOfCapital','mods','needStaff','unitVarCost','fairValue','mlLocalElasticity','mlWeights','mlOutsideShift','PRODUCTS','PKEYS','SKEYS','STAFF','SUPPLIERS','CONTRACTS','ML_CLUSTERS','ML_REF','MODEL','MEASURES','WAGE','HIRE_EFF','NAV','UNTR','t','tn','SIM_DICT','NOTE_PATTERNS','DICT','GLOSSARY','views','MIN_ORDER','newCompany','defaultDecisions','buildReport','marketInfo','researchResults','balanceSheet','snapDecisions','sum','avg','clamp','deep'];
 const STATE = ['S','FC','VIEW','PROD','SUB','LANG','PREFS'];
 
 export function loadGame(file = GAME) {
@@ -238,6 +238,140 @@ test('8. Миграция v6/v7: новые поля, сохранность ads
   return { ok, info: 'adstPrev ' + (adstKept ? 'сохранён' : 'потерян') + ', поля ' + (fieldsOk ? 'ok' : 'нет') + ', идемпотентность ' + (idem ? 'ok' : 'нет') + ', v6→v7 ' + (m6.version === 7 ? 'ok' : 'нет') + ', ошибок рендера ' + errs.length + ', непереведённых ' + untr.length };
 });
 
+/* 9. Фиксация версии: 7 в обоих режимах */
+test('9. Фиксация версии: version = 7 в newGame и migrateState, 10 полугодий и 16 кварталов', () => {
+  const src = fs.readFileSync(GAME, 'utf8');
+  const okNew = /version:\s*7/.test(src), okMig = /st\.version\s*=\s*7/.test(src);
+  const s6 = G.newGame({ seed: 5, maxPeriods: 10, rivals: 3, difficulty: 'hard', stepMonths: 6 });
+  for (let i = 0; i < 10; i++) G.advance(s6);
+  const s3 = G.newGame({ seed: 5, maxPeriods: 16, rivals: 3, difficulty: 'hard', stepMonths: 3 });
+  for (let i = 0; i < 16; i++) G.advance(s3);
+  const ok = okNew && okMig && s6.version === 7 && s3.version === 7;
+  return { ok, info: 'newGame ' + (okNew ? 'ok' : 'нет') + ', migrateState ' + (okMig ? 'ok' : 'нет') + ', 6 мес. → ' + s6.version + ', 3 мес. → ' + s3.version };
+});
+
+/* 10. Детерминизм прогноза: повторный вызов идентичен, состояние не мутируется */
+test('10. Детерминизм прогноза: повтор идентичен, состояние не мутируется', () => {
+  const parts = []; let ok = true;
+  for (const sm of [6, 3]) {
+    const st = G.newGame({ seed: 17, maxPeriods: 10, rivals: 5, difficulty: 'hard', stepMonths: sm });
+    G.advance(st);
+    const before = JSON.stringify(st);
+    const a = G.forecastPlayer(st), b = G.forecastPlayer(st);
+    const same = JSON.stringify(a.rep) === JSON.stringify(b.rep), intact = JSON.stringify(st) === before;
+    if (!same || !intact) ok = false;
+    parts.push((sm === 6 ? '6 мес.' : '3 мес.') + ': повтор ' + (same ? 'тот же' : 'разный') + ', состояние ' + (intact ? 'не изменено' : 'изменено'));
+  }
+  return { ok, info: parts.join('; ') };
+});
+
+/* 11. Страховой запас ГП: буфер не блокирует продажи */
+test('11. Страховой запас ГП: буфер не блокирует продажи (1000 на складе + 20000 выпуска)', () => {
+  const st = G.newGame({ seed: 9, maxPeriods: 10, rivals: 5, difficulty: 'hard' });
+  const c = st.companies.find((x) => x.isPlayer);
+  c.inv.A.units = 1000; c.mr.A.units = 20000;
+  c.decisions.prod.A.safety.fg = 0.10; c.decisions.prod.A.price = 1; c.decisions.prod.A.plan = 20000; c.decisions.prod.A.shifts = 3;
+  G.advance(st);
+  const sold = (c.lastRep.sold && c.lastRep.sold.A) || 0;
+  const good = (c.lastRep.prod && c.lastRep.prod.A && c.lastRep.prod.A.good) || 0;
+  const tot = 1000 + good; // весь годный товар на складе
+  const ok = sold >= Math.min(tot, 20000) - 1 && sold >= 20000;
+  return { ok, info: 'продано ' + sold + ' ед. из доступных ' + tot + ' (склад 1000 + выпуск ' + good + '), буфер 10% продажи не блокирует' };
+});
+
+/* 12. DNWR: рост номинальной зарплаты гасит снижение ставки */
+test('12. DNWR: рост номинальной зарплаты (+4%) гасит снижение ставки', () => {
+  const run = (withInfl) => {
+    const st = G.newGame({ seed: 27, maxPeriods: 10, rivals: 5, difficulty: 'hard' });
+    G.advance(st);
+    const c = st.companies.find((x) => x.isPlayer);
+    st.macro.infl = withInfl ? 0.04 : 0;
+    c.decisions.hr.salary.wrk = 97; // номинальная ставка −3% к рынку
+    G.advance(st);
+    const si = (c.lastRep.staff && c.lastRep.staff.wrk) || {};
+    return { attr: si.attr || 0 };
+  };
+  const a = run(true), b = run(false);
+  const ok = a.attr <= b.attr + 1e-9;
+  return { ok, info: 'текучесть с ростом номинала ' + (a.attr * 100).toFixed(2) + '% против ' + (b.attr * 100).toFixed(2) + '% без него' };
+});
+
+/* 13. Лимит вычета процентов 30% EBITDA */
+test('13. Лимит вычета процентов 30% EBITDA: вычет ограничен, излишек перенесён', () => {
+  const st = G.newGame({ seed: 13, maxPeriods: 10, rivals: 5, difficulty: 'hard' });
+  G.advance(st);
+  const c = st.companies.find((x) => x.isPlayer);
+  const rep = c.lastRep;
+  const intExp = (rep.cost && rep.cost.interest) || 0;
+  const ebitda = ((rep.ind && rep.ind.ebitda) || 0) + ((rep.cost && rep.cost.depreciation) || 0);
+  const dis = rep.disallowedInt || 0, carry = rep.interestCarry || 0, shield = rep.effTaxShield === undefined ? 1 : rep.effTaxShield;
+  const cap = Math.max(0, 0.30 * ebitda), deduced = shield * intExp;
+  const ok = intExp > 0 && Math.abs(deduced + dis - intExp) < 0.51 && deduced <= cap + 0.51 && carry >= -0.01;
+  return { ok, info: 'проценты ' + intExp.toFixed(1) + ', вычет ' + deduced.toFixed(1) + ' при лимите ' + cap.toFixed(1) + ', невычет ' + dis.toFixed(1) + ', перенос ' + carry.toFixed(1) };
+});
+
+/* 14. WMS в рецессии: зрелый WMS снижает административные издержки */
+test('14. WMS в рецессии: зрелый WMS снижает админку', () => {
+  const run = (wmsVal) => {
+    const st = G.newGame({ seed: 41, maxPeriods: 10, rivals: 5, difficulty: 'hard' });
+    const c = st.companies.find((x) => x.isPlayer);
+    c.wms = { ops: wmsVal, mon: wmsVal, tgt: wmsVal, ppl: wmsVal };
+    st.macro.yGap = -0.06; st.macro.purch = 0.94;
+    G.advance(st);
+    return (c.lastRep.cost && c.lastRep.cost.admin) || 0;
+  };
+  const hi = run(0.9), lo = run(0.4);
+  const ok = hi < lo;
+  return { ok, info: 'админка при WMS 0,9: ' + hi.toFixed(2) + ' против WMS 0,4: ' + lo.toFixed(2) };
+});
+
+/* 15. Макро в квартальном режиме: стационарность */
+test('15. Макро в квартальном режиме: стационарность и отсутствие залипания на clamp', () => {
+  let si = 0, sy = 0, sr = 0, n = 0, clamped = 0;
+  for (let k = 0; k < 3000; k++) {
+    const st = { seed: 200000 + k, macro: null, nextMktVar: G.MODEL.mktSd * G.MODEL.mktSd, stepMonths: 3 };
+    for (let t = 1; t <= 20; t++) {
+      st.macro = G.genMacro(st, t);
+      if (t > 10) { si += st.macro.infl; sy += st.macro.yGap; sr += st.macro.refi; n++;
+        if (st.macro.infl <= 0.0021 || st.macro.infl >= 0.0549 || st.macro.yGap <= -0.1499 || st.macro.yGap >= 0.1501) clamped++; }
+    }
+  }
+  const mi = si / n, my = sy / n, mr = sr / n;
+  const share = clamped / n;
+  const ok = mi >= 0.0155 && mi <= 0.0195 && my >= -0.006 && my <= 0.006 && mr >= 0.084 && mr <= 0.102 && share <= 0.03;
+  return { ok, info: 'infl ' + (mi*100).toFixed(3) + '%, yGap ' + (my*100).toFixed(3) + '%, refi ' + (mr*100).toFixed(3) + '%, на границах clamp: ' + (share * 100).toFixed(2) + '%' };
+});
+
+/* 16. Квартальный режим: полная симуляция и годовая инвариантность */
+test('16. Квартальный режим: 20 сидов × 16 кварталов, баланс и годовые показатели', () => {
+  let worst = 0, nan = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const st = G.newGame({ seed, maxPeriods: 16, rivals: 5, difficulty: 'hard', stepMonths: 3 });
+    for (let t = 1; t <= 16; t++) {
+      G.advance(st);
+      for (const c of st.companies) { const g = Math.abs(G.assetsTotal(c) - G.liabTotal(c) - G.equity(c)); if (!isFinite(g)) nan++; else if (g > worst) worst = g; }
+    }
+  }
+  const mk = (sm) => { const st = G.newGame({ seed: 41, maxPeriods: 10, rivals: 3, difficulty: 'hard', stepMonths: sm }); const c = st.companies.find((x) => x.isPlayer); return { rev: c.lastRep.revenue, np: c.lastRep.np }; };
+  const a = mk(6), b = mk(3);
+  const same = Math.abs(a.rev * 2 - b.rev * 4) < 1 && Math.abs(a.np * 2 - b.np * 4) < 1;
+  const ok = worst < 0.05 && nan === 0 && same;
+  return { ok, info: 'худшее расхождение ' + worst.toFixed(4) + ', NaN ' + nan + '; годовые на старте: 6 мес. ' + (a.rev*2).toFixed(0) + '/' + (a.np*2).toFixed(0) + ' против 3 мес. ' + (b.rev*4).toFixed(0) + '/' + (b.np*4).toFixed(0) };
+});
+
+/* 17. Сезонный SUE: ложных обвалов в Q1 нет */
+test('17. Сезонный SUE: в Q1 нет ложных сезонных обвалов', () => {
+  const st = G.newGame({ seed: 23, maxPeriods: 16, rivals: 3, difficulty: 'hard', stepMonths: 3 });
+  const c = st.companies.find((x) => x.isPlayer);
+  const seas = [0.94, 0.94, 1.04, 1.08], hist = [];
+  for (let q = 1; q <= 16; q++) { const np = 100 * Math.pow(1.02, q - 1) * seas[(q - 1) % 4]; hist.push({ period: q, np, ebit: np * 1.4, revenue: np * 6, ind: { ebitda: np * 1.2 } }); }
+  c.history = hist; st.period = 17;
+  const npNow = 100 * Math.pow(1.02, 16) * seas[0];
+  const rep = { np: npNow, revenue: npNow * 6, ebit: npNow * 1.4, ind: { ebitda: npNow * 1.2 }, cashFlows: {} };
+  G.marketPrice(st, c, rep, G.fairValue(st, c), false);
+  const ok = Math.abs(rep.surprise) < 0.10;
+  return { ok, info: 'сюрприз в Q1: ' + (rep.surprise * 100).toFixed(2) + '% (порог 10%)' };
+});
 let pass = 0;
 for (const r of results) if (r.ok) pass++;
 fs.writeSync(1, '\nИтог: ' + pass + '/' + results.length + ' тестов пройдено\n');
