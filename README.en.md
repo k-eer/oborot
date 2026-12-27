@@ -89,7 +89,7 @@ An interactive map of factors, decisions and results — inspired by the influen
 
 ## 🧪 Model version 8: what was rebuilt
 
-The model was rebuilt on scientific frameworks and verified by automated tests (`tests/verify_v8.mjs` — 10 checks, all passing).
+The model was rebuilt on scientific frameworks and verified by automated tests: `tests/verify_v8.mjs` (10 checks), `verify-models.mjs` (17 checks) and `tests/verify_spec.mjs` (8 mandatory specification checks) — all passing.
 
 | Area | What changed |
 |---|---|
@@ -103,6 +103,24 @@ The model was rebuilt on scientific frameworks and verified by automated tests (
 | **Valuation and capital** | The Miles–Ezzell formula with empirical debt beta, dynamic ERP, an internally consistent DCF (real terminal growth ≈ 1.5% at any inflation), a dynamic P/E, and an inertial hurdle rate for projects. |
 | **Credit** | A hybrid limit based on annual EBITDA and collateral, hybrid default risk (naive Merton DTD + Z′), and procyclical PD and LGD (Frye–Jacobs) inside the bank rate. |
 | **Company capital** | Share buybacks (up to 15% of market capitalisation per half-year) and the cost of WIP safety stock — an asset rather than a free option. |
+
+### Model updates (2024–2026 specification)
+
+| Area | What changed |
+|---|---|
+| **Taxes** | Interest deduction cap of 30% EBITDA with a safe harbour (3 × the inflation index for the period), netting of interest income and carry-forward of disallowed interest; tax is never negative. |
+| **Goodwill** | Impairment under IAS 36: goodwill is written off when recoverable value falls below 92% of book equity, and at least 25% of the remainder when trailing annual EBITDA is negative. |
+| **Safety stock** | The exact integral of the AR(1) process (Ornstein–Uhlenbeck) with a correction for the uncertainty of the ρ estimate (Prak, Teunter & Syntetos). |
+| **Reference price** | Loss aversion follows Brown, Imai, Vieider & Camerer (JEL 2024): λ = 1.955. |
+| **Credit and stress** | Staged rate premia: a covenant breach +3.0 pp, a waiver +2.0 pp, a DIP facility of 0.35 × collateral at +5.3 pp. |
+| **Corporate finance** | A sticky hurdle rate (revised 0.75/0.25 when the deviation exceeds 3 pp or once every two years), projects valued over 5 years with indexed cash flows, a dynamic DLOM of 10–26%, and a realistic PEAD. |
+| **Macro** | A Pfäuti Kalman filter on expectations with memory (the “last mile” of disinflation); a separate quarterly calibration delivers the same annual figures as the semi-annual one (inflation 6.8–7.6% in both modes). |
+| **Advertising** | Quarterly advertising pauses, smooth cannibalisation of SEO × contextual ads, an R&D-moderated Hill ceiling, and a +7.5% organic spillover for display and social media advertising. |
+| **Public procurement** | ALB screening of abnormally low bids, with a warning to the player. |
+| **Labour market** | Remote work: IT turnover −28%, management turnover −4%, overheads −8%, plus an adaptation penalty for new engineers without a talent pool. |
+| **Supply chain** | The system-wide industry shock is tied to the geopolitical environment; WMS additionally cuts defects and breakdowns in a crisis. |
+| **Step invariance** | All periodic flows, timers and reporting are rescaled for a 3- or 6-month step, so annual figures are comparable across both modes. |
+| **Marketing → Promotion** | An interactive SVG “cost × reach” map of 20 tools with the Pareto frontier, a Hill-curve mode, micro-strips for segments, an adstock-class badge and an “Effect per 1m” column. |
 
 Nine critical v7 bugs were fixed along the way (double-counted deposit penalty, valuation lag, doubled dNWC, wrong ROIC and TSR, cashless M&A, double-counted culture, starting capital, neutral rate) plus four more found during the rework: revenue booked on unshipped units, output rounded up, lost materials cost, and a cash-gap remainder below 0.5 RUB m. The accounting identity “assets = liabilities + equity” now holds within 0.01 RUB m in every scenario.
 
@@ -167,6 +185,11 @@ oborot/
 ├── docs/
 │   ├── analysis-ru.md            # analytical report: model, UX, game loop, v8 plan (in Russian)
 │   └── assets/                   # banner, logo, OG cover, screenshots
+├── tests/
+│   ├── lib.mjs                   # loads the game in Node.js via vm (no dependencies)
+│   ├── verify_v8.mjs             # 10 model autotests
+│   └── verify_spec.mjs           # 8 mandatory specification checks
+├── verify-models.mjs             # 17 model autotests (GARCH, quarterly mode, credit)
 ├── LICENSE                       # MIT License
 ├── README.md                     # Russian documentation
 ├── README.en.md                  # this file
@@ -189,7 +212,7 @@ oborot/
 - **Pure HTML + CSS + JavaScript** — no frameworks, no build step, no dependencies.
 - **One self-contained file**, `oborot-simulator-v7.html` — no external fonts, scripts or network requests; works offline.
 - **Project website** — a static `index.html` with a bilingual interface, dark and light themes and a screenshot gallery, published on GitHub Pages.
-- **Verified:** 16 sections × 60 tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors; the interactive influence map (37 nodes, 71 links) was separately tested in RU/EN, light and dark themes and at 1440/1280/1024/820/390 px widths; the model is covered by 10 automated tests (`tests/verify_v8.mjs`), including the balance across 390 games.
+- **Verified:** 16 sections × 60 tabs × 3 products × 2 languages × 3 game states — 0 JavaScript errors; the interactive influence map (37 nodes, 71 links) was separately tested in RU/EN, light and dark themes and at 1440/1280/1024/820/390 px widths; the model is covered by 35 automated tests (`tests/verify_v8.mjs`, `verify-models.mjs`, `tests/verify_spec.mjs`), including the balance across 390 games; the new Promotion tab was checked in a browser across RU/EN × 6-month/3-month modes, in light and dark themes and at a width of 390 px.
 
 ## 🗺 Roadmap
 

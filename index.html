@@ -695,7 +695,7 @@ html[data-theme="light"] .cta{background:
             <span class="g-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="g-cap" id="galCap">Обзор компании · RU · светлая тема</span>
             <div class="g-right">
-              <span class="g-num" id="galNum">01 / 06</span>
+              <span class="g-num" id="galNum">01 / 07</span>
               <button type="button" class="g-nav" id="galPrev" aria-label="Предыдущий скриншот" data-i18n-aria="gal.prev"><svg class="ic"><use href="#i-chev-l"/></svg></button>
               <button type="button" class="g-nav" id="galNext" aria-label="Следующий скриншот" data-i18n-aria="gal.next"><svg class="ic"><use href="#i-chev-r"/></svg></button>
             </div>
@@ -711,6 +711,7 @@ html[data-theme="light"] .cta{background:
           <button type="button" class="thumb" data-gi="3" aria-pressed="false"><img src="docs/assets/screenshots/palette-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t3">Поиск Ctrl+K</span></button>
           <button type="button" class="thumb" data-gi="4" aria-pressed="false"><img src="docs/assets/screenshots/dialog-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t4">Старт игры</span></button>
           <button type="button" class="thumb" data-gi="5" aria-pressed="false"><img src="docs/assets/screenshots/map-ru-dark.png?v=2" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t5">Карта влияний</span></button>
+          <button type="button" class="thumb" data-gi="6" aria-pressed="false"><img src="docs/assets/screenshots/promo-map-ru-light.png" alt="" loading="lazy" width="1440" height="900"><span data-i18n="gal.t6">Карта продвижения</span></button>
         </div>
       </div>
     </div>
@@ -728,6 +729,7 @@ html[data-theme="light"] .cta{background:
             <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="rep.b1">Модель: MCI, диффузия Басса, ADBUDG и adstock, кривая Райта, CAPM и поправка Хамады, Z′-счёт Альтмана, правило Тейлора, модель Линтнера.</span></li>
             <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="rep.b2">UX: когнитивная нагрузка, прогрессивное раскрытие, WCAG 2.2 AA, дебрифинг и точность прогноза.</span></li>
             <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="rep.b3">Серьёзные игры: метаанализы эффективности симуляций и структурированного разбора.</span></li>
+            <li><span class="ci"><svg class="ic"><use href="#i-check"/></svg></span><span data-i18n="rep.b4">Модель 2024–2026: фильтр ожиданий Пфойти, лимит вычета процентов 30% EBITDA, обесценение гудвила по IAS 36, DIP-кредит, квартальная рекламная пауза, интерактивная карта инструментов продвижения.</span></li>
           </ul>
           <div class="report-actions">
             <a class="btn btn-ghost" href="https://github.com/k-eer/oborot/blob/main/docs/analysis-ru.md" target="_blank" rel="noopener">
@@ -924,18 +926,21 @@ var I18N = {
     'gal.t3': 'Поиск Ctrl+K',
     'gal.t4': 'Старт игры',
     'gal.t5': 'Карта влияний',
+    'gal.t6': 'Карта продвижения',
     'gal.c0': 'Обзор компании · RU · светлая тема',
     'gal.c1': 'Маркетинг → Цена · EN · тёмная тема',
     'gal.c2': 'Разбор полугодия: «прогноз против факта»',
     'gal.c3': 'Командный поиск Ctrl+K',
     'gal.c4': 'Новая игра: выбор стартового продукта',
     'gal.c5': 'Интерактивная карта влияний · 37 факторов · 71 связь',
+    'gal.c6': 'Маркетинг → Продвижение: карта «цена × охват» и кривая Хилла',
     'rep.eyebrow': 'Исследование',
     'rep.title': 'Не просто игра — обоснованная модель',
     'rep.d': 'Аналитический отчёт — это аудит экономической модели и интерфейса, обоснование переработки v7 и план калибровки v8. В нём более 250 источников и 23 реальных кейса из практики компаний.',
     'rep.b1': 'Модель: MCI, диффузия Басса, ADBUDG и adstock, кривая Райта, CAPM и поправка Хамады, Z′-счёт Альтмана, правило Тейлора, модель Линтнера.',
     'rep.b2': 'UX: когнитивная нагрузка, прогрессивное раскрытие, WCAG 2.2 AA, дебрифинг и точность прогноза.',
     'rep.b3': 'Серьёзные игры: метаанализы эффективности симуляций и структурированного разбора.',
+    'rep.b4': 'Модель 2024–2026: фильтр ожиданий Пфойти, лимит вычета процентов 30% EBITDA, обесценение гудвила по IAS 36, DIP-кредит, квартальная рекламная пауза, интерактивная карта инструментов продвижения.',
     'rep.btn': 'Читать отчёт на GitHub',
     'rep.note': 'На русском языке · 453 строки · 80 КБ',
     'rep.s1l': 'источников',
@@ -1091,18 +1096,21 @@ var I18N = {
     'gal.t3': 'Ctrl+K search',
     'gal.t4': 'New game',
     'gal.t5': 'Influence map',
+    'gal.t6': 'Promotion map',
     'gal.c0': 'Company overview · RU · light theme',
     'gal.c1': 'Marketing → Pricing · EN · dark theme',
     'gal.c2': 'Half-year debrief: forecast versus actual',
     'gal.c3': 'Ctrl+K command palette',
     'gal.c4': 'New game: choosing a starting product',
     'gal.c5': 'Interactive influence map · 37 factors · 71 links',
+    'gal.c6': 'Marketing → Promotion: the “cost × reach” map and the Hill curve',
     'rep.eyebrow': 'Research',
     'rep.title': 'Not just a game — an evidence-based model',
     'rep.d': 'The analytical report audits the economic model and the interface, justifies the v7 redesign and lays out a calibration plan for v8. It cites 250+ sources and 23 real-world company cases.',
     'rep.b1': 'Model: MCI, Bass diffusion, ADBUDG and adstock, Wright curve, CAPM and Hamada, Altman Z′, Taylor rule, Lintner payout model.',
     'rep.b2': 'UX: cognitive load, progressive disclosure, WCAG 2.2 AA, debriefing and forecast accuracy.',
     'rep.b3': 'Serious games: meta-analyses on simulation effectiveness and structured debriefing.',
+    'rep.b4': 'The 2024–2026 model: Pfäuti expectation filter, 30% EBITDA interest deduction cap, IAS 36 goodwill impairment, DIP facility, quarterly advertising pauses, and an interactive promotion-tool map.',
     'rep.btn': 'Read the report on GitHub',
     'rep.note': 'In Russian · 453 lines · 80 KB',
     'rep.s1l': 'sources',
@@ -1126,7 +1134,7 @@ var LANG = 'ru';
 function t(key) { var d = I18N[LANG] || I18N.ru; return d[key] !== undefined ? d[key] : (I18N.ru[key] || ''); }
 
 /* ---- gallery ---- */
-var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'map-ru-dark.png?v=2'];
+var GAL = ['overview-ru-light.png', 'marketing-en-dark.png', 'debrief-ru-light.png', 'palette-ru-light.png', 'dialog-ru-light.png', 'map-ru-dark.png?v=2', 'promo-map-ru-light.png'];
 var gi = 0;
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function updateGalleryCaption() {

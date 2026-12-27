@@ -329,9 +329,15 @@ test('14. WMS в рецессии: зрелый WMS снижает админк�
 test('15. Макро в квартальном режиме: стационарность и отсутствие залипания на clamp', () => {
   let si = 0, sy = 0, sr = 0, n = 0, clamped = 0;
   for (let k = 0; k < 3000; k++) {
-    const st = { seed: 200000 + k, macro: null, nextMktVar: G.MODEL.mktSd * G.MODEL.mktSd, stepMonths: 3 };
+    // параметры GARCH берём из модели (MODEL.macroQ), как требует спецификация, — иначе тест проверяет не модель, а свою копию
+    const st = { seed: 200000 + k, macro: null, nextMktVar: G.MODEL.mktSd * G.MODEL.mktSd * 0.5, stepMonths: 3 };
     for (let t = 1; t <= 20; t++) {
       st.macro = G.genMacro(st, t);
+      // GJR-GARCH как в симуляции: параметры берём из MODEL.macroQ
+      const rng = G.mulberry32(st.seed * 13 + t * 977);
+      const mktF = Math.sqrt(st.nextMktVar) * G.studentT(rng, 5);
+      const lev = mktF < 0 ? G.MODEL.macroQ.garchGamma : 0.0;
+      st.nextMktVar = G.clamp(G.MODEL.macroQ.garchOmega * (G.MODEL.mktSd * G.MODEL.mktSd * 0.5) + (G.MODEL.macroQ.garchAlpha + lev) * (mktF * mktF) + G.MODEL.macroQ.garchBeta * st.macro.mktVar, G.MODEL.macroQ.varLo, G.MODEL.macroQ.varHi);
       if (t > 10) { si += st.macro.infl; sy += st.macro.yGap; sr += st.macro.refi; n++;
         if (st.macro.infl <= 0.0021 || st.macro.infl >= 0.0549 || st.macro.yGap <= -0.1499 || st.macro.yGap >= 0.1501) clamped++; }
     }

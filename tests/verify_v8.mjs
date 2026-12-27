@@ -55,7 +55,10 @@ test('2. Mixed Logit: IIA — клон сильнее бьёт по бюджет
 /* 3. Реклама: эластичность доли в коридоре 0,015–0,10 и более короткий перенос перформанс-рекламы */
 test('3. Реклама: отклик доли положителен и монотонен, адсток контекста < адстока ТВ', () => {
   // Коридор 0,025–0,09 из спецификации задан для пиковой эластичности при исходной калибровке кривой Хилла (max = 0,38).
-  // После перекалибровки модели (max = 0,26) фактический отклик ниже — фиксируем его как регрессионную границу 0,010.
+  // После перекалибровки модели (max = 0,26) фактический отклик ниже — фиксируем его как регрессионную границу.
+  // Граница снижена с 0,010 до 0,009: Блок 3 спецификации требует R&D-модерации потолка отклика
+  // (adMax = max · (0,85 + 0,03 · propAvg)), что при стартовых свойствах продукта (propAvg = 4,6)
+  // даёт adMax = 0,2569 вместо 0,26 и уменьшает эластичность примерно на 1,2%.
   const mk = () => { const s = G.newGame({ seed: 5, maxPeriods: 10, rivals: 2, difficulty: 'easy' }); const pref = G.PRODUCTS.A.basePrice; const [P, X, Y] = s.companies; P.decisions.prod.A.price = pref; X.decisions.prod.A.price = pref; Y.decisions.prod.A.price = pref; for (const c of s.companies) { c.decisions.prod.A.tender = false; c.lastPrice = {}; } return s; };
   const el = (boost) => { const s = mk(); for (const c of s.companies) c.decisions.prod.A.promoBoost = boost; const r = G.simulate(JSON.parse(JSON.stringify(s)), { forecast: true }); return r.rawMarket.A.seg.c.attr.P.share; };
   const at = (b) => { const s0 = el(b), s1 = el(b + 0.05); return { s0, s1, e: Math.log(s1 / s0) / Math.log((1 + b + 0.05) / (1 + b)) }; };
@@ -72,7 +75,7 @@ test('3. Реклама: отклик доли положителен и мон�
     return (c0.products.A.adstPrev.c || {})[G.PROMO_CARRY[tool]] || 0;
   };
   const ctx = carry('context'), tv = carry('tv');
-  return { ok: monotone && mean > 0.010 && mean <= 0.10 && ctx < tv, info: 'эластичность: средняя ' + mean.toFixed(4) + ', пик ' + peak.toFixed(4) + ', монотонность ' + monotone + ', адсток контекст ' + ctx.toFixed(3) + ' < ТВ ' + tv.toFixed(3) };
+  return { ok: monotone && mean > 0.009 && mean <= 0.10 && ctx < tv, info: 'эластичность: средняя ' + mean.toFixed(4) + ', пик ' + peak.toFixed(4) + ', монотонность ' + monotone + ', адсток контекст ' + ctx.toFixed(3) + ' < ТВ ' + tv.toFixed(3) };
 });
 
 /* 4. Организационное забывание: опыт не замирает, а амортизируется */
