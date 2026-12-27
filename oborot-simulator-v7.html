@@ -4886,7 +4886,16 @@ const MK_CSS = "<style>"
   + ".mk-h{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 2px}"
   + ".mk-h:first-child{margin-top:0}"
   + ".mk-promo th:first-child,.mk-promo td:first-child{width:34px;text-align:center}"
-  + "@media (max-width:620px){.mk-promo th:first-child,.mk-promo td:first-child{width:26px;padding-left:4px;padding-right:0}.mk-promo th,.mk-promo td{padding:4px 6px}.mk-promo td.l{white-space:normal;line-height:1.25;font-size:12.5px}.mk-promo th:nth-child(3),.mk-promo td:nth-child(3),.mk-promo th:nth-child(4),.mk-promo td:nth-child(4){display:none}.mk-promo .pbadge{font-size:9.5px;padding:1px 4px;letter-spacing:0}.mk-promo .pstrip{display:none}}"
++ ".mk-promo td.vd{white-space:nowrap;font-size:11.5px;font-weight:700;text-align:right}"
+  + ".mk-promo tr.pd-good .vd{color:var(--good)}.mk-promo tr.pd-bad .vd{color:var(--bad)}.mk-promo tr.pd-mid .vd{color:var(--muted)}.mk-promo tr.pd-none .vd{color:var(--faint)}"
+  + ".mk-promo .pm-bars{display:inline-flex;flex-direction:column;width:54px;vertical-align:middle}"
+  + "table.mk-promo{font-size:12.5px}"
+  + "table.mk-promo th,table.mk-promo td{padding:3px 5px}"
+  + "table.mk-promo th{white-space:normal;line-height:1.15;vertical-align:bottom}"
+  + "table.mk-promo td.l{white-space:normal;line-height:1.25;max-width:165px}"
+  + ".mk-promo .pstrip{width:52px;min-width:52px}"
+  + ".mk-promo .pill{font-size:10px;padding:1px 5px}"
+  + "@media (max-width:620px){.mk-promo th:first-child,.mk-promo td:first-child{width:22px;padding-left:3px;padding-right:0}table.mk-promo th,table.mk-promo td{padding:3px 4px}table.mk-promo td.l{white-space:normal;line-height:1.2;font-size:12px}.mk-promo th:nth-child(5),.mk-promo td:nth-child(5),.mk-promo th:nth-child(6),.mk-promo td:nth-child(6),.mk-promo th:nth-child(8),.mk-promo td:nth-child(8){display:none}table.mk-promo th{white-space:normal;font-size:10px;line-height:1.1}.mk-promo td.l{word-break:break-word}.mk-promo .pbadge{font-size:9px;padding:1px 3px;letter-spacing:0}.mk-promo .pstrip{width:32px;min-width:32px}.mk-promo .pill{display:none}}"
   + ".pmap{display:grid;grid-template-columns:1fr;gap:14px}"
   + ".pmap-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
   + ".pmap-seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}"
@@ -5347,25 +5356,9 @@ function promoMapCard(p) {
   const verdictTxt = (v) => v === 'good' ? t('выгодно', 'efficient') : v === 'bad' ? t('переплата', 'overspend') : v === 'mid' ? t('норма', 'ok') : t('0% в ' + segName, '0% in ' + segName);
 
   const segBtns = SKEYS.map((sg) => '<button type="button" data-promo-seg="' + sg + '" class="' + (d.seg === sg ? 'on' : '') + '">' + (sg === 'c' ? 'B2C' : sg === 'b' ? 'B2B' : 'B2G') + '</button>').join('');
-  const modeBtns = '<button type="button" data-promo-mode="bars" class="' + (promoMode !== 'map' ? 'on' : '') + '">' + esc(t('Бюджет × эффект', 'Budget × effect')) + '</button>'
-    + '<button type="button" data-promo-mode="map" class="' + (promoMode === 'map' ? 'on' : '') + '">' + esc(t('Карта отдачи', 'Yield map')) + '</button>';
-
-  // ---- вид 1: рейтинг «доля бюджета × доля эффекта» (Meta Robyn / mROI-стиль) ----
-  const sorted = list.slice().sort((a, b) => (b.T.reach[d.si] > 0) - (a.T.reach[d.si] > 0) || b.ret - a.ret);
-  const rowHtml = (it) => {
-    const col = PROMO_CLS_COLOR[it.cls];
-    return '<button type="button" class="pm-row ' + (it.on ? 'on ' : '') + 'v-' + it.verdict + '" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-promo-hover="' + it.k + '" data-tip="' + esc(tipOf(it)) + '" data-ghost-x="' + gxOf(it).toFixed(1) + '" data-ghost-y="' + gyOf(it).toFixed(1) + '" data-ghost-text="' + esc(ghostTxt(it)) + '" aria-pressed="' + it.on + '">'
-      + '<span class="pm-chk" aria-hidden="true"></span>'
-      + '<span class="pm-nm">' + esc(promoShort(it.k)) + ' <span class="pbadge" style="background:' + col + '22;color:' + col + '">' + esc(promoClsName(it.cls)) + '</span></span>'
-      + '<span class="pm-bars" aria-hidden="true"><i class="bb" style="width:' + (it.budShare / maxShare * 100).toFixed(1) + '%"></i><i class="be" style="width:' + (it.effShare / maxShare * 100).toFixed(1) + '%;background:' + col + '"></i></span>'
-      + '<span class="pm-dl ' + (it.dHill >= 0 ? 'up' : 'down') + '">' + (it.dHill >= 0 ? '+' : '−') + fmt(Math.abs(it.dHill), 2) + ' ' + t('п.п.', 'pp') + '</span>'
-      + '<span class="pm-vd">' + esc(verdictTxt(it.verdict)) + '</span>'
-      + '</button>';
-  };
-
   // ---- вид 2: квадрантная карта «цена (лог. шкала) × отдача на 1 млн ₽» ----
   let mapHtml = '';
-  if (promoMode === 'map') {
+  {
     const MW = 340, MH = 200, ML = 26, MR = 8, MT = 14, MB = 22;
     const xs = list.map((it) => it.cost), ys = list.map((it) => it.ret);
     const xmin = Math.log10(Math.max(0.3, Math.min(...xs) * 0.8)), xmax = Math.log10(Math.max(...xs) * 1.18);
@@ -5476,36 +5469,50 @@ function promoMapCard(p) {
     + '<div class="mt">' + sumHtml + '</div>'
     + (warnings.length ? '<div class="note warn mt">' + warnings.map(esc).join('<br>') + '</div>' : '')
     + '</div>';
-  const left = '<div class="pm-main">'
-    + '<div class="pmap-bar"><div class="pmap-seg">' + segBtns + '</div><div class="pmap-seg">' + modeBtns + '</div></div>'
-    + (promoMode === 'map' ? mapHtml : '<div class="pm-list">' + sorted.map(rowHtml).join('') + '</div>')
-    + '</div>';
+  const left = '<div class="pm-main"><div class="pmap-bar"><div class="pmap-seg">' + segBtns + '</div></div>' + mapHtml + '</div>';
   return card(t('Карта инструментов: бюджет, отдача и насыщение', 'Tool map: budget, yield and saturation'),
     '<div class="pm-grid">' + left + right + '</div>',
-    { sub: promoMode === 'map'
-      ? t('Карта отдачи: ось X — цена в логарифмической шкале, ось Y — отдача на 1 млн ₽; размер кружка — давление, цвет — класс адстока, точка внутри — цифровой канал; пунктир — фронт Парето. Нажмите на точку, чтобы включить или выключить инструмент.', 'Yield map: X is cost on a log scale, Y is yield per 1 RUB m; circle size is pressure, colour is the adstock class, the inner dot marks a digital channel; the dashed line is the Pareto frontier. Click a point to switch the tool on or off.')
-      : t('Строки отсортированы по отдаче на 1 млн ₽ в сегменте: верхняя полоска — доля бюджета, нижняя — доля эффекта; справа — прирост отклика по Хиллу при клике. Нажмите на строку, чтобы включить или выключить инструмент.', 'Rows are sorted by yield per 1 RUB m in the segment: the upper bar is the budget share, the lower bar the effect share; on the right is the Hill response gain from a click. Click a row to switch the tool on or off.') });
+    { sub: t('Карта отдачи: ось X — цена в логарифмической шкале, ось Y — отдача на 1 млн ₽; размер кружка — давление, цвет — класс адстока, точка внутри — цифровой канал; пунктир — фронт Парето. Нажмите на точку, чтобы включить или выключить инструмент.', 'Yield map: X is cost on a log scale, Y is yield per 1 RUB m; circle size is pressure, colour is the adstock class, the inner dot marks a digital channel; the dashed line is the Pareto frontier. Click a point to switch the tool on or off.') });
 }
 
 /* ---------- Вкладка «Продвижение» ---------- */
 function promoTab(p) {
   const c = me(), P = PRODUCTS[p], pr = c.products[p], dp = D().prod[p], m = S.macro;
   const spd = promoSpend(S, dp, p), tot = sum(Object.values(spd));
-  const rows = Object.keys(PROMO).map((k) => {
-    const T = PROMO[k];
-    const cost = dp.promo[k] ? spd[k] : T.cost * PROMO_PMULT[p] * infl() * tfOf(S) * (1 + clamp(+dp.promoBoost || 0, 0, 1));
+  const pd = promoToolData(p), list = pd.list.slice().sort((a, b) => (b.T.reach[pd.si] > 0) - (a.T.reach[pd.si] > 0) || b.ret - a.ret);
+  // метрики строки: доля бюджета/эффекта, предельный прирост отклика по Хиллу, вердикт
+  const ABt = MODEL.adbudg, Kqt = Math.pow(ABt.K * P.adRef * pd.tf, ABt.gamma);
+  const propAvgt = avg(Object.values(pr.props)), adMaxt = clamp(ABt.max * (0.85 + 0.03 * propAvgt), 0.20, 0.30);
+  const clsPt = { brand: 0, mid: 0, perf: 0 }; for (const it of list) clsPt[it.cls] += it.press;
+  const prevSt = pr.adstPrev && pr.adstPrev[pd.seg];
+  const lamT = (cls) => Math.pow(MODEL.adstock[cls], pd.tf);
+  const coefT = (cls) => (prevSt && prevSt[cls] !== undefined) ? (1 - lamT(cls)) : 1;
+  let stockT = 0; for (const cls of ['brand', 'mid', 'perf']) { const lv = lamT(cls); stockT += (prevSt && prevSt[cls] !== undefined) ? (1 - lv) * clsPt[cls] + lv * prevSt[cls] : clsPt[cls]; }
+  const hillT = (Sv) => adMaxt * 100 * Math.pow(Math.max(0, Sv), ABt.gamma) / (Kqt + Math.pow(Math.max(0, Sv), ABt.gamma));
+  const hillNowT = hillT(stockT);
+  const sumCT = Math.max(1e-9, sum(list.map((x) => x.cost))), sumPT = Math.max(1e-9, sum(list.map((x) => x.cost * x.ret)));
+  const maxSh = Math.max(1e-9, ...list.map((x) => Math.max(x.cost / sumCT, (x.cost * x.ret) / sumPT)));
+  const liveT = list.filter((x) => x.T.reach[pd.si] > 0);
+  const avgT = liveT.length ? sum(liveT.map((x) => x.ret)) / liveT.length : 0;
+  const segT = pd.seg === 'c' ? 'B2C' : pd.seg === 'b' ? 'B2B' : 'B2G';
+  const rows = list.map((it) => {
+    const T = it.T, k = it.k, cost = it.cost;
+    const dS = coefT(it.cls) * cost * it.ret * (it.on ? -1 : 1);
+    const dHill = hillT(stockT + dS) - hillNowT;
+    const bS = cost / sumCT, eS = (cost * it.ret) / sumPT;
+    const vd = T.reach[pd.si] <= 0 ? 'none' : it.ret >= avgT * 1.15 ? 'good' : it.ret <= avgT * 0.85 ? 'bad' : 'mid';
+    const vdTxt = vd === 'good' ? t('выгодно', 'efficient') : vd === 'bad' ? t('переплата', 'overspend') : vd === 'mid' ? t('норма', 'ok') : t('0% в ' + segT, '0% in ' + segT);
     const label = H("#{0}#{1}#{2}#{3}", t(T.n), T.dig ? " " + pill(t("цифровой", "digital"), "info") : "", T.loy ? " " + pill(t("лояльность", "loyalty"), "ok") : "",
-      " " + "<span class='pbadge' style='background:" + PROMO_CLS_COLOR[PROMO_CARRY[k]] + '22;color:' + PROMO_CLS_COLOR[PROMO_CARRY[k]] + "'>" + esc(promoClsName(PROMO_CARRY[k])) + "</span>");
+      " " + "<span class='pbadge' style='background:" + PROMO_CLS_COLOR[it.cls] + '22;color:' + PROMO_CLS_COLOR[it.cls] + "'>" + esc(promoClsName(it.cls)) + "</span>");
     const rTot = Math.max(0.0001, T.reach[0] + T.reach[1] + T.reach[2]);
     const strip = "<span class='pstrip' title='" + esc('B2C ' + Math.round(T.reach[0] * 100) + '% · B2B ' + Math.round(T.reach[1] * 100) + '% · B2G ' + Math.round(T.reach[2] * 100) + '%') + "'><i style='width:" + (T.reach[0] / rTot * 100).toFixed(1) + "%;background:#2f6fed'></i><i style='width:" + (T.reach[1] / rTot * 100).toFixed(1) + "%;background:#d98a2b'></i><i style='width:" + (T.reach[2] / rTot * 100).toFixed(1) + "%;background:#1f9e8f'></i></span>";
-    const digF = T.dig ? (0.5 + m.it) * T.dig + (1 - T.dig) : (1.3 - 0.5 * m.it);
-    const effPerM = T.reach[siMap(p)] * T.eff * digF;
-    return H("<tr><td>#{0}</td><td class='l'>#{1}</td>#{2}#{3}#{4}</tr>",
+    const bars = "<span class='pm-bars' aria-hidden='true'><i class='bb' style='width:" + (bS / maxSh * 100).toFixed(1) + "%'></i><i class='be' style='width:" + (eS / maxSh * 100).toFixed(1) + "%;background:" + PROMO_CLS_COLOR[it.cls] + "'></i></span>";
+    return H("<tr class='pd-" + vd + "'><td>#{0}</td><td class='l'>#{1}</td>#{2}#{3}#{4}#{5}#{6}#{7}</tr>",
       box("prod." + p + ".promo." + k, "", { aria: t(T.n) }), label,
-      td(strip, "num"), td(fmt(effPerM, 2), "num"), td(fm(cost), "num"));
-  }).join("") + H("<tr class='total'><td></td><td>#{0}</td><td></td>#{1}</tr>", t("Итого", "Total"), td(fm(tot), "num"));
+      td(strip, "num"), td(fmt(it.ret, 2), "num"), td(bars, "num"), td((dHill >= 0 ? '+' : '−') + fmt(Math.abs(dHill), 2), "num " + (dHill >= 0 ? "up" : "down")), td(fm(cost), "num"), td("<span class='pm-vd'>" + esc(vdTxt) + "</span>", "vd"));
+  }).join("") + H("<tr class='total'><td></td><td>#{0}</td><td></td><td></td><td></td><td></td>#{1}<td></td></tr>", t("Итого", "Total"), td(fm(tot), "num"));
   const promoCard = card(t("Инструменты продвижения", "Promotion tools") + ": " + t(P.name),
-    tbl(["", t("Инструмент", "Tool"), t("Охват B2C/B2B/B2G", "Reach B2C/B2B/B2G"), t("Эффект/млн ₽", "Effect per 1m"), t("Затраты", "Cost") + ", " + MU()], rows, { dense: true, freeze: true, cls: "mk-promo" })
+    tbl(["", t("Инструмент", "Tool"), t("Охват B2C/B2B/B2G", "Reach B2C/B2B/B2G"), t("Эффект/млн ₽", "Effect per 1m"), t("Бюджет / эффект", "Budget / effect"), "Δ " + t("Хилл", "Hill") + ", " + t("п.п.", "pp"), t("Затраты", "Cost") + ", " + MU(), t("Оценка", "Verdict")], rows, { dense: true, freeze: true, cls: "mk-promo" })
     + field(t("Увеличение затрат на выбранные инструменты", "Increase spend on selected tools") + ", %", range("prod." + p + ".promoBoost", 0, 1, 5, { pct: true, label: t("Увеличение затрат на продвижение", "Promotion spend uplift") }), t("Каждый инструмент имеет базовую стоимость; надбавка усиливает давление рекламы с убывающей отдачей", "Each tool has a base cost; the uplift increases advertising pressure with diminishing returns"))
     + inf2("давление рекламы в сегменте → привлекательность (логарифмически); накопленные вложения → прохождение входного барьера; узнаваемость ↑; инструменты «лояльность» → лояльность ↑", "advertising pressure in a segment → appeal (logarithmically); accumulated spend → clearing the entry barrier; awareness ↑; “loyalty” tools → loyalty ↑"),
     { sub: t("Эффективность цифровых каналов растёт с развитием ИТ в регионе (сейчас", "The effectiveness of digital channels grows with the region’s IT maturity (now") + " " + pct(m.it, 0) + "), " + t("традиционных — падает.", "traditional ones decline.") });
