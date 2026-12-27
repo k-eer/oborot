@@ -4898,6 +4898,39 @@ const MK_CSS = "<style>"
   + ".pbadge{display:inline-block;padding:1px 6px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.02em}"
   + ".pmap-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 16px}"
   + "@media (max-width:620px){.pmap-lbl{display:none}}"
+  + ".pm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,36%);gap:16px;align-items:start}"
+  + "@media (max-width:900px){.pm-grid{grid-template-columns:1fr}}"
+  + ".pm-main{min-width:0}"
+  + ".pm-list{display:flex;flex-direction:column;gap:3px;margin-top:10px}"
+  + ".pm-row{display:grid;grid-template-columns:16px minmax(0,1.3fr) minmax(56px,1fr) 58px 72px;gap:8px;align-items:center;width:100%;text-align:left;border:1px solid transparent;background:none;padding:4px 6px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}"
+  + ".pm-row:hover,.pm-row.on{background:var(--surface-2)}"
+  + ".pm-row.hov{border-color:var(--accent)}"
+  + ".pm-chk{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--line-2);display:inline-block;box-sizing:border-box}"
+  + ".pm-row.on .pm-chk{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--surface)}"
+  + ".pm-nm{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+  + ".pm-bars{display:flex;flex-direction:column;gap:3px;min-width:40px}"
+  + ".pm-bars i{display:block;height:5px;border-radius:3px;min-width:1px}"
+  + ".pm-bars .bb{background:var(--muted);opacity:.45}"
+  + ".pm-bars .be{height:6px}"
+  + ".pm-dl{font-size:12px;font-weight:700;text-align:right;white-space:nowrap}"
+  + ".pm-dl.up{color:var(--good)}"
+  + ".pm-dl.down{color:var(--bad)}"
+  + ".pm-vd{font-size:11.5px;font-weight:700;text-align:right;white-space:nowrap}"
+  + ".pm-row.v-good .pm-vd{color:var(--good)}"
+  + ".pm-row.v-bad .pm-vd{color:var(--bad)}"
+  + ".pm-row.v-mid .pm-vd{color:var(--muted)}"
+  + ".pm-row.v-none .pm-vd{color:var(--faint)}"
+  + "@media (max-width:620px){.pm-row{grid-template-columns:16px minmax(0,1fr) 56px 66px}.pm-bars{display:none}}"
+  + ".pm-side{min-width:0;border-left:1px solid var(--line);padding-left:14px}"
+  + "@media (max-width:900px){.pm-side{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px}}"
+  + ".pm-side-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;font-weight:600;color:var(--ink-2)}"
+  + ".pm-zones{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);margin-left:auto}"
+  + ".pm-zones i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-left:4px}"
+  + ".pm-ghost-txt{margin-top:4px;font-size:12px;font-weight:700;color:var(--accent);min-height:16px}"
+  + ".pm-legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--muted);margin-top:10px}"
+  + ".pm-legend .lg{display:inline-flex;align-items:center;gap:5px}"
+  + ".pm-legend i.c{width:10px;height:10px;border-radius:50%;display:inline-block}"
+  + ".pm-q{opacity:.55;font-weight:700}"
   + ".mk-top{align-items:start}"
   + ".mk-root .check .lock{white-space:normal;display:inline}"
   + ".mk-root .check .lock .ic{width:14px;height:14px;vertical-align:-2px}"
@@ -5157,21 +5190,79 @@ function salesTab() {
 }
 
 /* ---------- Вкладка «Продвижение»: карта инструментов (локальное состояние UI, не в сохранении) ---------- */
-let promoSeg = null, promoY = 'eff', promoMode = 'scatter';
+let promoSeg = null, promoMode = 'bars';
 const PROMO_CLS_COLOR = { brand: '#2f6fed', mid: '#d98a2b', perf: '#1f9e8f' };
 const PROMO_CLS_RU = { brand: 'бренд', mid: 'средний', perf: 'перф.' };
 const PROMO_CLS_EN = { brand: 'brand', mid: 'mid', perf: 'perf.' };
 const promoClsName = (k) => t(PROMO_CLS_RU[k], PROMO_CLS_EN[k]);
+// короткие названия инструментов для строк и подписей на карте (без многоточий)
+const PROMO_SHORT = {
+  tv: ['ТВ', 'TV'], radio: ['Радио', 'Radio'], press: ['Пресса', 'Press'], outdoor: ['Наружка', 'Outdoor'],
+  indoor: ['Indoor', 'Indoor'], cinema: ['Кино', 'Cinema'], charity: ['Благотв.', 'Charity'], sponsor: ['Спонсорство', 'Sponsorship'],
+  publicity: ['Паблисити', 'Publicity'], personal: ['Личн. прод.', 'Personal'], crm: ['CRM', 'CRM'], seo: ['SEO', 'SEO'],
+  smm: ['SMM', 'SMM'], context: ['Контекст', 'Context'], media: ['Медийная', 'Display'], gamif: ['Геймификация', 'Gamif.'],
+  event: ['Event', 'Event'], gr: ['GR', 'GR'], pos: ['POS', 'POS'], wom: ['Сарафан', 'WOM'],
+};
+const promoShort = (k) => { const x = PROMO_SHORT[k] || [k, k]; return t(x[0], x[1]); };
+const pmPlural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return n + ' ' + (m100 >= 11 && m100 <= 14 ? c : m10 === 1 ? a : m10 >= 2 && m10 <= 4 ? b : c); };
 
-if (typeof document !== 'undefined') document.addEventListener('click', (ev) => {
-  const el = ev.target && ev.target.closest ? ev.target.closest('[data-promo-toggle],[data-promo-seg],[data-promo-mode],[data-promo-y]') : null;
-  if (!el) return;
-  const tgl = el.getAttribute('data-promo-toggle');
-  if (tgl) { setPath(D(), tgl, !getPath(D(), tgl)); afterChange(); return; }
-  const sg = el.getAttribute('data-promo-seg'); if (sg) { promoSeg = sg; render(); return; }
-  const md = el.getAttribute('data-promo-mode'); if (md) { promoMode = md; render(); return; }
-  const yy = el.getAttribute('data-promo-y'); if (yy) { promoY = yy; render(); }
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-promo-toggle],[data-promo-seg],[data-promo-mode],[data-promo-opt],[data-promo-y]') : null;
+    if (!el) return;
+    const tgl = el.getAttribute('data-promo-toggle');
+    if (tgl) { setPath(D(), tgl, !getPath(D(), tgl)); afterChange(); return; }
+    const sg = el.getAttribute('data-promo-seg'); if (sg) { promoSeg = sg; render(); return; }
+    const md = el.getAttribute('data-promo-mode'); if (md) { if (md !== 'hill') { promoMode = md === 'map' ? 'map' : 'bars'; render(); } return; }
+    const opt = el.getAttribute('data-promo-opt'); if (opt) { promoOptimize(opt); return; }
+    const yy = el.getAttribute('data-promo-y'); if (yy) { render(); }
+  });
+  // призрачная точка на кривой Хилла: «что будет, если включить/выключить этот канал»
+  const ghostShow = (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-ghost-x]') : null;
+    if (!el) return;
+    const g = document.getElementById('pm-ghost'), tx = document.getElementById('pm-ghost-txt');
+    if (g) { g.setAttribute('cx', el.getAttribute('data-ghost-x')); g.setAttribute('cy', el.getAttribute('data-ghost-y')); g.setAttribute('visibility', 'visible'); }
+    if (tx) { tx.textContent = el.getAttribute('data-ghost-text') || ''; tx.style.display = 'block'; }
+    const hl = el.getAttribute('data-promo-hover');
+    if (hl) {
+      Array.prototype.forEach.call(document.querySelectorAll('.pm-row.hov, .pmap-pt.hov'), (x) => x.classList.remove('hov'));
+      Array.prototype.forEach.call(document.querySelectorAll('[data-promo-hover="' + hl + '"]'), (x) => x.classList.add('hov'));
+    }
+  };
+  const ghostHide = (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-ghost-x]') : null;
+    if (!el) return;
+    if (ev.relatedTarget && el.contains && el.contains(ev.relatedTarget)) return;
+    const g = document.getElementById('pm-ghost'), tx = document.getElementById('pm-ghost-txt');
+    if (g) g.setAttribute('visibility', 'hidden');
+    if (tx) tx.style.display = 'none';
+    Array.prototype.forEach.call(document.querySelectorAll('.pm-row.hov, .pmap-pt.hov'), (x) => x.classList.remove('hov'));
+  };
+  document.addEventListener('pointerover', ghostShow);
+  document.addEventListener('pointerout', ghostHide);
+}
+
+// «Бюджетный оптимизатор»: оставить топ каналов под сегмент (жадно по отдаче в рамках текущего бюджета) или отключить неэффективные
+function promoOptimize(opt) {
+  const p = PROD, dp = D().prod[p];
+  if (opt === 'drop') {
+    const d2 = promoToolData(p), si = d2.si;
+    const live = d2.list.filter((it) => it.T.reach[si] > 0);
+    const avgRet = live.length ? sum(live.map((it) => it.ret)) / live.length : 0;
+    for (const it of d2.list) if (it.on && (it.T.reach[si] <= 0 || it.ret < avgRet)) dp.promo[it.k] = false;
+    afterChange(); return;
+  }
+  promoSeg = opt;
+  const d2 = promoToolData(p), si = d2.si;
+  const live = d2.list.filter((it) => it.T.reach[si] > 0).sort((a, b) => b.ret - a.ret);
+  const spendTot = sum(d2.list.map((it) => it.spend));
+  const budget = spendTot > 0.5 ? spendTot : sum(d2.list.map((it) => it.cost)) * 0.5;
+  const keep = {}; let cum = 0, n = 0;
+  for (const it of live) { if (n === 0 || cum + it.cost <= budget + 0.01) { keep[it.k] = true; cum += it.cost; n++; } }
+  for (const k in PROMO) dp.promo[k] = !!keep[k];
+  afterChange();
+}
 
 function siMap(p) { const sg = promoSeg || (p === 'A' ? 'c' : 'b'); return Math.max(0, SKEYS.indexOf(sg)); }
 function promoToolData(p) {
@@ -5186,7 +5277,7 @@ function promoToolData(p) {
     const cost = dp.promo[k] ? spd[k] : T.cost * PROMO_PMULT[p] * infl() * tf * (1 + clamp(+dp.promoBoost || 0, 0, 1));
     const digF = T.dig ? (0.5 + m.it) * T.dig + (1 - T.dig) : (1.3 - 0.5 * m.it);
     const press = spend * T.reach[si] * T.eff * digF;
-    list.push({ k, T, on: !!dp.promo[k], spend, cost, digF, press, cls: PROMO_CARRY[k], raw: T.reach[si] * 100, eff: T.reach[si] * T.eff * digF * 100, perM: spend > 0 ? press / spend : 0 });
+    list.push({ k, T, on: !!dp.promo[k], spend, cost, digF, press, cls: PROMO_CARRY[k], raw: T.reach[si] * 100, eff: T.reach[si] * T.eff * digF * 100, ret: T.reach[si] * T.eff * digF, perM: spend > 0 ? press / spend : 0 });
   }
   return { list, seg, si, tf, m, P, dp, spd };
 }
@@ -5194,103 +5285,203 @@ function promoToolData(p) {
 function promoMapCard(p) {
   const d = promoToolData(p), list = d.list, m = d.m, P = d.P, tf = d.tf, c = me(), pr = c.products[p];
   const AB = MODEL.adbudg, gam = AB.gamma, Kq = Math.pow(AB.K * P.adRef * tf, gam);
+  const Shalf = AB.K * P.adRef * tf; // полунасыщение (S^γ = Kq)
+  const Ssat = Shalf * 3;            // порог насыщения: предельный прирост ниже ~10% отклика
   const propAvg = avg(Object.values(pr.props)), adMax = clamp(MODEL.adbudg.max * (0.85 + 0.03 * propAvg), 0.20, 0.30);
-  // давление по классам и накопленный адсток
   const clsP = { brand: 0, mid: 0, perf: 0 };
   for (const it of list) clsP[it.cls] += it.press;
   const prevS = pr.adstPrev && pr.adstPrev[d.seg];
+  const lamOf = (cls) => Math.pow(MODEL.adstock[cls], tf);
+  const coefOf = (cls) => (prevS && prevS[cls] !== undefined) ? (1 - lamOf(cls)) : 1;
   let stock = 0;
-  for (const cls of ['brand', 'mid', 'perf']) { const lam = Math.pow(MODEL.adstock[cls], tf), cur = clsP[cls]; stock += (prevS && prevS[cls] !== undefined) ? (1 - lam) * cur + lam * prevS[cls] : cur; }
+  for (const cls of ['brand', 'mid', 'perf']) { const lam = lamOf(cls), cur = clsP[cls]; stock += (prevS && prevS[cls] !== undefined) ? (1 - lam) * cur + lam * prevS[cls] : cur; }
+  const hillOf = (S) => adMax * 100 * Math.pow(Math.max(0, S), gam) / (Kq + Math.pow(Math.max(0, S), gam)); // прирост привлекательности, %
+  const hillNow = hillOf(stock);
   const spendTot = sum(list.map((it) => it.spend)), pressTot = sum(list.map((it) => it.press));
-  const hillTerm = 1 + adMax * Math.pow(Math.max(0, stock), gam) / (Kq + Math.pow(Math.max(0, stock), gam));
   const brandShare = pressTot > 0 ? clsP.brand / pressTot : 0;
   const totCls = Math.max(1e-6, clsP.brand + clsP.mid + clsP.perf);
-  // фронт Парето: инструменты, которые нельзя заменить более дешёвым с не меньшим охватом
-  const pareto = list.filter((a) => !list.some((b) => b !== a && b.cost <= a.cost + 1e-9 && (b.raw > a.raw + 1e-9 || (Math.abs(b.raw - a.raw) < 1e-9 && b.cost < a.cost - 1e-9)))).sort((a, b) => a.cost - b.cost);
-  const W = 320, H = 168, L = 34, Rr = 10, TP = 20, BB = 26;
-  const maxCost = Math.max(1, ...list.map((it) => it.cost)) * 1.08;
-  const maxPress = Math.max(1e-6, ...list.map((it) => it.press));
+  const segName = d.seg === 'c' ? 'B2C' : d.seg === 'b' ? 'B2B' : 'B2G';
+  // отдача на 1 млн ₽, доли бюджета/эффекта и предельный прирост отклика при клике
+  for (const it of list) {
+    it.pressAll = it.cost * it.ret;
+    it.dS = coefOf(it.cls) * it.pressAll * (it.on ? -1 : 1);
+    it.dHill = hillOf(stock + it.dS) - hillNow;
+  }
+  const sumCostAll = Math.max(1e-9, sum(list.map((it) => it.cost)));
+  const sumPressAll = Math.max(1e-9, sum(list.map((it) => it.pressAll)));
+  for (const it of list) { it.budShare = it.cost / sumCostAll; it.effShare = it.pressAll / sumPressAll; }
+  const maxShare = Math.max(1e-9, ...list.map((it) => Math.max(it.budShare, it.effShare)));
+  const live = list.filter((it) => it.T.reach[d.si] > 0);
+  const yieldAvg = live.length ? sum(live.map((it) => it.ret)) / live.length : 0;
+  for (const it of list) it.verdict = it.T.reach[d.si] <= 0 ? 'none' : it.ret >= yieldAvg * 1.15 ? 'good' : it.ret <= yieldAvg * 0.85 ? 'bad' : 'mid';
+  // ---- геометрия кривой Хилла (правая панель) ----
+  const HW = 240, HH = 150, HL = 26, HR = 8, HT = 12, HB = 20;
+  let maxAdd = 0; for (const it of list) if (!it.on) maxAdd += coefOf(it.cls) * it.pressAll;
+  const sMax = Math.max(Ssat * 1.25, (stock + maxAdd) * 1.05, 1);
+  const hx = (v) => HL + (v / sMax) * (HW - HL - HR), hy = (v) => HH - HB - (v / (adMax * 100)) * (HH - HT - HB);
+  let hpath = '', hn = 44;
+  for (let i = 0; i <= hn; i++) { const sv = sMax * i / hn; hpath += (i ? 'L' : 'M') + hx(sv).toFixed(1) + ' ' + hy(hillOf(sv)).toFixed(1) + ' '; }
+  const hy0 = HH - HB, hy1 = HT, hEnd = HW - HR;
+  const zG = Math.min(hx(Shalf), hEnd), zW = Math.min(hx(Ssat), hEnd);
+  const hillSvg = '<svg viewBox="0 0 ' + HW + ' ' + HH + '" class="pmap-svg" data-promo-mode="hill" role="img" aria-label="' + esc(t('Кривая насыщения рекламного отклика', 'Advertising response saturation curve')) + '">'
+    + '<rect x="' + HL + '" y="' + hy1 + '" width="' + Math.max(0, zG - HL).toFixed(1) + '" height="' + (hy0 - hy1) + '" fill="var(--good)" fill-opacity="0.11"></rect>'
+    + '<rect x="' + zG.toFixed(1) + '" y="' + hy1 + '" width="' + Math.max(0, zW - zG).toFixed(1) + '" height="' + (hy0 - hy1) + '" fill="var(--accent)" fill-opacity="0.09"></rect>'
+    + '<rect x="' + zW.toFixed(1) + '" y="' + hy1 + '" width="' + Math.max(0, hEnd - zW).toFixed(1) + '" height="' + (hy0 - hy1) + '" fill="var(--bad)" fill-opacity="0.11"></rect>'
+    + '<line x1="' + HL + '" y1="' + hy0 + '" x2="' + hEnd + '" y2="' + hy0 + '" stroke="var(--line)" stroke-width="0.7"></line>'
+    + '<line x1="' + HL + '" y1="' + hy1 + '" x2="' + HL + '" y2="' + hy0 + '" stroke="var(--line)" stroke-width="0.7"></line>'
+    + '<path d="' + hpath + '" fill="none" stroke="var(--accent)" stroke-width="1.5"></path>'
+    + '<line x1="' + hx(Shalf).toFixed(1) + '" y1="' + hy1 + '" x2="' + hx(Shalf).toFixed(1) + '" y2="' + hy0 + '" stroke="var(--warn)" stroke-width="0.9" stroke-dasharray="5 4"></line>'
+    + '<line x1="' + hx(Ssat).toFixed(1) + '" y1="' + hy1 + '" x2="' + hx(Ssat).toFixed(1) + '" y2="' + hy0 + '" stroke="var(--bad)" stroke-width="0.8" stroke-dasharray="2 2" stroke-opacity="0.65"></line>'
+    + '<circle cx="' + hx(stock).toFixed(1) + '" cy="' + hy(hillNow).toFixed(1) + '" r="2.6" fill="var(--good)" stroke="var(--surface)" stroke-width="0.8"></circle>'
+    + '<circle id="pm-ghost" cx="' + hx(stock).toFixed(1) + '" cy="' + hy(hillNow).toFixed(1) + '" r="2.3" fill="none" stroke="var(--ink)" stroke-width="1.1" stroke-dasharray="1.6 1.2" visibility="hidden"></circle>'
+    + '<text class="pmap-axis" x="' + HL + '" y="' + (HT - 4) + '">' + esc(t('прирост привлекательности, %', 'appeal gain, %')) + '</text>'
+    + '<text class="pmap-axis" x="' + hEnd + '" y="' + (HH - HB + 12) + '" text-anchor="end">' + esc(t('давление', 'pressure')) + '</text>'
+    + '</svg>';
+
+  const ghostTxt = (it) => (it.on ? '− ' : '+ ') + promoShort(it.k) + ': ' + t('бюджет', 'budget') + ' ' + (it.on ? '−' : '+') + fm(it.cost) + ' ' + MU() + ' → ' + t('отклик', 'response') + ' ' + (it.dHill >= 0 ? '+' : '−') + fmt(Math.abs(it.dHill), 2) + ' ' + t('п.п.', 'pp');
+  const gxOf = (it) => hx(stock + it.dS), gyOf = (it) => hy(hillOf(stock + it.dS));
+  const tipOf = (it) => tn(it.T.n) + ' · ' + fmt(it.cost, 1) + ' ' + MU() + ' · ' + fmt(it.ret, 2) + ' ' + t('ед. давления на 1 млн ₽', 'pressure units per 1 RUB m') + ' · ' + promoClsName(it.cls) + (it.on ? ' · ' + t('включён', 'on') : ' · ' + t('выключен', 'off'));
+  const verdictTxt = (v) => v === 'good' ? t('выгодно', 'efficient') : v === 'bad' ? t('переплата', 'overspend') : v === 'mid' ? t('норма', 'ok') : t('0% в ' + segName, '0% in ' + segName);
+
   const segBtns = SKEYS.map((sg) => '<button type="button" data-promo-seg="' + sg + '" class="' + (d.seg === sg ? 'on' : '') + '">' + (sg === 'c' ? 'B2C' : sg === 'b' ? 'B2B' : 'B2G') + '</button>').join('');
-  const yBtns = '<button type="button" data-promo-y="eff" class="' + (promoY === 'eff' ? 'on' : '') + '">' + esc(t('эфф. охват', 'eff. reach')) + '</button><button type="button" data-promo-y="raw" class="' + (promoY === 'raw' ? 'on' : '') + '">' + esc(t('охват', 'reach')) + '</button>';
-  const modeBtns = '<button type="button" data-promo-mode="scatter" class="' + (promoMode === 'scatter' ? 'on' : '') + '">' + esc(t('Цена × Охват', 'Cost × Reach')) + '</button><button type="button" data-promo-mode="hill" class="' + (promoMode === 'hill' ? 'on' : '') + '">' + esc(t('Кривая Хилла', 'Hill curve')) + '</button>';
-  let svg = '';
-  if (promoMode === 'scatter') {
-    const xOf = (v) => L + (v / maxCost) * (W - L - Rr), yOf = (v) => H - BB - (v / 100) * (H - TP - BB);
-    let pts = '', lbl = '', front = '';
-    for (const it of list) {
-      const val = promoY === 'raw' ? it.raw : it.eff, x = xOf(it.cost), y = yOf(val);
-      const rad = 2.1 + 1.9 * Math.sqrt(Math.max(0, it.press) / maxPress);
-      const col = PROMO_CLS_COLOR[it.cls];
-      const tip = tn(it.T.n) + ' · ' + fmt(it.cost, 1) + ' ' + MU() + ' · охват ' + fmt(val, 0) + '% · digF ' + fmt(it.digF, 2) + ' · ' + fmt(it.perM, 2) + ' ' + t('ед. давления на 1 млн', 'pressure units per 1m') + ' · ' + promoClsName(it.cls) + (it.on ? ' · ' + t('включён', 'on') : ' · ' + t('выключен', 'off'));
-      pts += '<circle class="pmap-pt" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-tip="' + esc(tip) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.95 : 0.22) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.1 : 0.6) + '"' + (it.on ? '' : ' stroke-dasharray="1.4 1.4"') + '></circle>';
-      if (it.on) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 2.1).toFixed(1) + '" fill="none" stroke="' + col + '" stroke-opacity="0.55" stroke-width="0.9"></circle>';
+  const modeBtns = '<button type="button" data-promo-mode="bars" class="' + (promoMode !== 'map' ? 'on' : '') + '">' + esc(t('Бюджет × эффект', 'Budget × effect')) + '</button>'
+    + '<button type="button" data-promo-mode="map" class="' + (promoMode === 'map' ? 'on' : '') + '">' + esc(t('Карта отдачи', 'Yield map')) + '</button>';
+
+  // ---- вид 1: рейтинг «доля бюджета × доля эффекта» (Meta Robyn / mROI-стиль) ----
+  const sorted = list.slice().sort((a, b) => (b.T.reach[d.si] > 0) - (a.T.reach[d.si] > 0) || b.ret - a.ret);
+  const rowHtml = (it) => {
+    const col = PROMO_CLS_COLOR[it.cls];
+    return '<button type="button" class="pm-row ' + (it.on ? 'on ' : '') + 'v-' + it.verdict + '" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-promo-hover="' + it.k + '" data-tip="' + esc(tipOf(it)) + '" data-ghost-x="' + gxOf(it).toFixed(1) + '" data-ghost-y="' + gyOf(it).toFixed(1) + '" data-ghost-text="' + esc(ghostTxt(it)) + '" aria-pressed="' + it.on + '">'
+      + '<span class="pm-chk" aria-hidden="true"></span>'
+      + '<span class="pm-nm">' + esc(promoShort(it.k)) + ' <span class="pbadge" style="background:' + col + '22;color:' + col + '">' + esc(promoClsName(it.cls)) + '</span></span>'
+      + '<span class="pm-bars" aria-hidden="true"><i class="bb" style="width:' + (it.budShare / maxShare * 100).toFixed(1) + '%"></i><i class="be" style="width:' + (it.effShare / maxShare * 100).toFixed(1) + '%;background:' + col + '"></i></span>'
+      + '<span class="pm-dl ' + (it.dHill >= 0 ? 'up' : 'down') + '">' + (it.dHill >= 0 ? '+' : '−') + fmt(Math.abs(it.dHill), 2) + ' ' + t('п.п.', 'pp') + '</span>'
+      + '<span class="pm-vd">' + esc(verdictTxt(it.verdict)) + '</span>'
+      + '</button>';
+  };
+
+  // ---- вид 2: квадрантная карта «цена (лог. шкала) × отдача на 1 млн ₽» ----
+  let mapHtml = '';
+  if (promoMode === 'map') {
+    const MW = 340, MH = 200, ML = 26, MR = 8, MT = 14, MB = 22;
+    const xs = list.map((it) => it.cost), ys = list.map((it) => it.ret);
+    const xmin = Math.log10(Math.max(0.3, Math.min(...xs) * 0.8)), xmax = Math.log10(Math.max(...xs) * 1.18);
+    const ymax = Math.max(1, Math.max(...ys) * 1.1);
+    const mx = (v) => ML + (Math.log10(Math.max(0.3, v)) - xmin) / Math.max(1e-6, xmax - xmin) * (MW - ML - MR);
+    const my = (v) => MH - MB - (v / ymax) * (MH - MT - MB);
+    const med = (arr) => { const a = arr.slice().sort((q, w) => q - w); const n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
+    const qx = mx(med(xs)), qy = my(med(ys));
+    const yLbl = (v) => fmt(v, v === 0 || v === 1 ? 0 : (v * 4) % 2 === 0 ? 1 : 2);
+    let grid = '';
+    for (const tk of [0.5, 1, 2, 5, 10, 15]) {
+      const lv = Math.log10(tk); if (lv < xmin - 0.01 || lv > xmax + 0.01) continue; const gxx = mx(tk);
+      grid += '<line x1="' + gxx.toFixed(1) + '" y1="' + MT + '" x2="' + gxx.toFixed(1) + '" y2="' + (MH - MB) + '" stroke="var(--line)" stroke-width="0.5" stroke-opacity="0.6"></line>'
+        + '<text class="pmap-axis" x="' + gxx.toFixed(1) + '" y="' + (MH - MB + 10) + '" text-anchor="middle">' + (tk >= 15 ? '15+' : fmt(tk, tk % 1 ? 1 : 0)) + '</text>';
     }
-    if (pareto.length > 1) front = '<polyline points="' + pareto.map((it) => xOf(it.cost).toFixed(1) + ',' + yOf(promoY === 'raw' ? it.raw : it.eff).toFixed(1)).join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.8"></polyline>';
-    // подписи без наложения: кандидатные позиции вокруг точки с проверкой пересечений
-    const labels = list.filter((it) => it.on || pareto.includes(it)).slice(0, 10);
-    const placed = [];
-    const hits = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-    for (const it of labels) {
-      const val = promoY === 'raw' ? it.raw : it.eff, px = xOf(it.cost), py = yOf(val);
-      const full = tn(it.T.n), txt = full.length > 16 ? full.slice(0, 15) + '…' : full, w = txt.length * 3.2 + 2;
-      const rad = 2.1 + 1.9 * Math.sqrt(Math.max(0, it.press) / maxPress); // радиус маркера — тот же, что при отрисовке
-      const gx = rad + 1.6, gy = rad + 0.8; // отступ подписи от маркера
-      const cands = [[gx, -gy, 'start'], [gx, gy + 2, 'start'], [-gx, -gy, 'end'], [-gx, gy + 2, 'end'], [-w / 2, -gy - 3, 'middle'], [-w / 2, gy + 5, 'middle'],
-        [gx, -gy - 7, 'start'], [gx, gy + 9, 'start'], [-gx, -gy - 7, 'end'], [-gx, gy + 9, 'end'], [-w / 2, -gy - 10, 'middle'], [-w / 2, gy + 12, 'middle'],
-        [gx, -gy - 14, 'start'], [-gx, -gy - 14, 'end'], [gx, gy + 16, 'start'], [-gx, gy + 16, 'end'], [-w / 2, -gy - 17, 'middle'], [-w / 2, gy + 19, 'middle']];
+    for (const tk of [0, 0.25, 0.5, 0.75, 1]) {
+      if (tk > ymax + 0.001) continue; const gyy = my(tk);
+      grid += '<line x1="' + ML + '" y1="' + gyy.toFixed(1) + '" x2="' + (MW - MR) + '" y2="' + gyy.toFixed(1) + '" stroke="var(--line)" stroke-width="0.5" stroke-opacity="0.6"></line>'
+        + '<text class="pmap-axis" x="' + (ML - 3) + '" y="' + (gyy + 3).toFixed(1) + '" text-anchor="end">' + yLbl(tk) + '</text>';
+    }
+    const qTL = t('Снайперы', 'Snipers'), qTR = t('Локомотивы', 'Engines'), qBR = t('Дорогие / слабые', 'Expensive / weak'), qBL = t('Нишевые', 'Niche');
+    const ql = '<line x1="' + qx.toFixed(1) + '" y1="' + MT + '" x2="' + qx.toFixed(1) + '" y2="' + (MH - MB) + '" stroke="var(--line-2)" stroke-width="0.7" stroke-dasharray="3 3"></line>'
+      + '<line x1="' + ML + '" y1="' + qy.toFixed(1) + '" x2="' + (MW - MR) + '" y2="' + qy.toFixed(1) + '" stroke="var(--line-2)" stroke-width="0.7" stroke-dasharray="3 3"></line>'
+      + '<text class="pmap-axis pm-q" x="' + (ML + 3) + '" y="' + (MT + 10) + '">' + esc(qTL) + '</text>'
+      + '<text class="pmap-axis pm-q" x="' + (MW - MR - 3) + '" y="' + (MT + 10) + '" text-anchor="end">' + esc(qTR) + '</text>'
+      + '<text class="pmap-axis pm-q" x="' + (MW - MR - 3) + '" y="' + (MH - MB - 5) + '" text-anchor="end">' + esc(qBR) + '</text>'
+      + '<text class="pmap-axis pm-q" x="' + (ML + 3) + '" y="' + (MH - MB - 5) + '">' + esc(qBL) + '</text>';
+    // фронт Парето: недоминируемые каналы (дешевле и отдача выше)
+    const par = list.slice().sort((a, b) => a.cost - b.cost || b.ret - a.ret);
+    const parPts = []; let bestR = -1;
+    for (const it of par) if (it.ret > bestR + 1e-9) { bestR = it.ret; parPts.push(mx(it.cost).toFixed(1) + ',' + my(it.ret).toFixed(1)); }
+    const front = parPts.length > 1 ? '<polyline points="' + parPts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.8"></polyline>' : '';
+    const maxPAll = Math.max(1e-9, ...list.map((it) => it.pressAll));
+    const radOf = (it) => 1.7 + 3.3 * Math.sqrt(Math.max(0, it.pressAll) / maxPAll);
+    let pts = '';
+    for (const it of list) {
+      const x = mx(it.cost), y = my(it.ret), col = PROMO_CLS_COLOR[it.cls], rad = radOf(it);
+      pts += '<circle class="pmap-pt' + (it.on ? ' on' : '') + '" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-promo-hover="' + it.k + '" data-tip="' + esc(tipOf(it)) + '" data-ghost-x="' + gxOf(it).toFixed(1) + '" data-ghost-y="' + gyOf(it).toFixed(1) + '" data-ghost-text="' + esc(ghostTxt(it)) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.92 : 0.14) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.1 : 0.7) + '" stroke-opacity="' + (it.on ? 1 : 0.55) + '"></circle>';
+      if (it.on) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 1.8).toFixed(1) + '" fill="none" stroke="' + col + '" stroke-opacity="0.5" stroke-width="0.8" pointer-events="none"></circle>';
+      if (it.T.dig) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + Math.max(0.7, rad * 0.3).toFixed(1) + '" fill="var(--surface)" pointer-events="none"></circle>';
+    }
+    // подписи: короткие имена, разведение по коллизиям
+    const order = list.slice().sort((a, b) => (b.on - a.on) || b.ret - a.ret);
+    const placed = [], hits = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    const qW = (str) => str.length * 6.0 + 3;
+    placed.push({ x0: ML + 2, x1: ML + 4 + qW(qTL), y0: MT - 1, y1: MT + 14 });
+    placed.push({ x0: MW - MR - 4 - qW(qTR), x1: MW - MR - 2, y0: MT - 1, y1: MT + 14 });
+    placed.push({ x0: MW - MR - 4 - qW(qBR), x1: MW - MR - 2, y0: MH - MB - 16, y1: MH - MB - 1 });
+    placed.push({ x0: ML + 2, x1: ML + 4 + qW(qBL), y0: MH - MB - 16, y1: MH - MB - 1 });
+    let labels = '';
+    for (const it of order) {
+      const px = mx(it.cost), py = my(it.ret), rad = radOf(it), txt = promoShort(it.k), w = txt.length * 6.0 + 3;
+      const gx = rad + 1.5, gy = rad + 0.7;
+      const cands = [[gx, -gy, 'start'], [gx, gy + 2, 'start'], [-gx, -gy, 'end'], [-gx, gy + 2, 'end'], [0, -gy - 3, 'middle'], [0, gy + 5, 'middle'],
+        [gx, -gy - 7, 'start'], [gx, gy + 9, 'start'], [-gx, -gy - 7, 'end'], [-gx, gy + 9, 'end'], [0, -gy - 10, 'middle'], [0, gy + 12, 'middle'],
+        [gx, -gy - 14, 'start'], [-gx, -gy - 14, 'end'], [0, -gy - 17, 'middle'],
+        [gx, gy + 16, 'start'], [-gx, gy + 16, 'end'], [0, gy + 19, 'middle'], [gx, -gy - 21, 'start'], [-gx, -gy - 21, 'end'], [0, -gy - 24, 'middle']];
       for (const [dx, dy, anc] of cands) {
-        const x0 = anc === 'start' ? px + dx : anc === 'end' ? px + dx - w : px + dx - w / 2;
-        const box = { x0: x0 - 1, x1: x0 + w + 1, y0: py + dy - 6, y1: py + dy + 2 };
-        if (box.x0 < L - 2 || box.x1 > W - Rr + 2 || box.y0 < TP - 2 || box.y1 > H - BB + 2) continue;
+        const tx = px + dx, x0 = anc === 'start' ? tx : anc === 'end' ? tx - w : tx - w / 2;
+        const box = { x0: x0 - 1.5, x1: x0 + w + 1.5, y0: py + dy - 10.5, y1: py + dy + 3.5 };
+        if (box.x0 < ML - 1 || box.x1 > MW - MR - 1 || box.y0 < MT - 1 || box.y1 > MH - MB + 1) continue;
         if (placed.some((b) => hits(box, b))) continue;
         placed.push(box);
-        const tx = anc === 'start' ? px + dx : anc === 'end' ? px + dx : px + dx;
-        lbl += '<text class="pmap-lbl" x="' + tx.toFixed(1) + '" y="' + (py + dy).toFixed(1) + '" text-anchor="' + anc + '">' + esc(txt) + '</text>';
+        labels += '<text class="pmap-lbl" x="' + tx.toFixed(1) + '" y="' + (py + dy).toFixed(1) + '" text-anchor="' + anc + '">' + esc(txt) + '</text>';
         break;
       }
     }
-    svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="pmap-svg" style="width:100%;height:auto" role="img" aria-label="' + esc(t('Карта инструментов: цена и охват', 'Tool map: cost and reach')) + '">'
-      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
-      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
-      + front + pts + lbl
-      + '<text class="pmap-axis" x="' + (W - Rr) + '" y="' + (H - BB + 14) + '" text-anchor="end">' + esc(MU()) + '</text>'
-      + '<text class="pmap-axis" x="' + L + '" y="' + (TP - 6) + '">' + esc(t('охват, %', 'reach, %')) + '</text>'
-      + '</svg>';
-  } else {
-    const sMax = Math.max(stock * 1.7, AB.K * P.adRef * tf * 2.2, 1);
-    const xOf = (v) => L + (v / sMax) * (W - L - Rr), yOf = (v) => H - BB - (v / (adMax * 100)) * (H - TP - BB);
-    let path = '', n = 40;
-    for (let i = 0; i <= n; i++) { const sv = sMax * i / n; path += (i ? 'L' : 'M') + xOf(sv).toFixed(1) + ' ' + yOf(adMax * 100 * Math.pow(sv, gam) / (Kq + Math.pow(sv, gam))).toFixed(1) + ' '; }
-    svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="pmap-svg" style="width:100%;height:auto" role="img" aria-label="' + esc(t('Кривая насыщения рекламного отклика', 'Advertising response saturation curve')) + '">'
-      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
-      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
-      + '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="1.5"></path>'
-      + '<line x1="' + xOf(stock).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(stock).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--good)" stroke-width="1.2"></line>'
-      + '<line x1="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--warn)" stroke-width="0.9" stroke-dasharray="4 4"></line>'
-      + '<text class="pmap-lbl" x="' + (xOf(stock) + 5).toFixed(1) + '" y="' + (TP + 10) + '">' + esc(t('текущий микс', 'current mix')) + '</text>'
-      + '<text class="pmap-lbl" x="' + (xOf(AB.K * P.adRef * tf) + 5).toFixed(1) + '" y="' + (TP + 22) + '">' + esc(t('полунасыщение', 'half-saturation')) + '</text>'
-      + '<text class="pmap-axis" x="' + (W - Rr) + '" y="' + (H - BB + 14) + '" text-anchor="end">' + esc(t('давление', 'pressure')) + '</text>'
-      + '<text class="pmap-axis" x="' + L + '" y="' + (TP - 6) + '">' + esc(t('прирост привлекательности, %', 'appeal gain, %')) + '</text>'
+    const legend = '<div class="pm-legend">'
+      + ['brand', 'mid', 'perf'].map((cl) => '<span class="lg"><i class="c" style="background:' + PROMO_CLS_COLOR[cl] + '"></i>' + esc(promoClsName(cl)) + '</span>').join('')
+      + '<span class="lg"><i class="c" style="background:var(--muted);width:8px;height:8px"></i>' + esc(t('точка внутри — цифровой канал', 'inner dot — digital channel')) + '</span>'
+      + '<span class="lg"><i class="c" style="background:var(--accent);width:8px;height:8px;border-radius:2px"></i>' + esc(t('пунктир — фронт Парето', 'dashed line — Pareto frontier')) + '</span>'
+      + '</div>';
+    mapHtml = legend + '<svg viewBox="0 0 ' + MW + ' ' + MH + '" class="pmap-svg" role="img" aria-label="' + esc(t('Карта отдачи: цена и отдача на 1 млн ₽', 'Yield map: cost and yield per 1 RUB m')) + '">'
+      + grid + ql + front + pts + labels
+      + '<text class="pmap-axis" x="' + (MW - MR) + '" y="' + (MH - 4) + '" text-anchor="end">' + esc(t('цена, ' + MU(), 'cost, ' + MU())) + '</text>'
+      + '<text class="pmap-axis" x="' + (ML - 24) + '" y="' + (MT - 4) + '">' + esc(t('отдача на 1 млн ₽', 'yield per 1 RUB m')) + '</text>'
       + '</svg>';
   }
-  // структура давления по классам адстока
+
+  // ---- правая панель: структура давления, диагностика бюджета и сводка ----
   const bar = ['brand', 'mid', 'perf'].map((cls) => '<i style="width:' + (clsP[cls] / totCls * 100).toFixed(1) + '%;background:' + PROMO_CLS_COLOR[cls] + '" title="' + esc(promoClsName(cls) + ': ' + fmt(clsP[cls], 1)) + '"></i>').join('');
   const warnings = [];
   if (d.dp.promo.context && d.dp.promo.seo && brandShare < 0.25) warnings.push(t('Каннибализм SEO × Контекст: перекрытие теряет часть отдачи при низкой доле бренд-каналов.', 'SEO × Context cannibalisation: overlapping spend loses part of its return at a low brand share.'));
   if (spendTot <= 0.01 && pr.hadAdsPrev) warnings.push(t('Риск рекламной паузы: бренд будет забываться быстрее, пока расходы не возобновятся.', 'Ad-pause risk: the brand will be forgotten faster while spending stays at zero.'));
+  const low = list.filter((it) => it.on && (it.T.reach[d.si] <= 0 || it.ret < yieldAvg));
+  const lowSpend = sum(low.map((it) => it.spend));
+  const lowD = sum(low.map((it) => coefOf(it.cls) * it.press));
+  const lowResp = hillNow - hillOf(Math.max(0, stock - lowD));
+  const diag = low.length
+    ? t('Перерасход в ' + segName + ': ' + pmPlural(low.length, 'канал', 'канала', 'каналов') + ' ниже средней отдачи забирают ' + fm(lowSpend) + ' ' + MU() + ' ради +' + fmt(Math.max(0, lowResp), 2) + ' п.п. отклика. Нажмите, чтобы отключить неэффективные.',
+        'Overspend in ' + segName + ': ' + low.length + (low.length === 1 ? ' channel' : ' channels') + ' below average yield take ' + fm(lowSpend) + ' ' + MU() + ' for +' + fmt(Math.max(0, lowResp), 2) + ' pp of response. Click to drop the inefficient ones.')
+    : t('Микс собран без перерасхода: включённые каналы в сегменте ' + segName + ' дают отдачу не ниже средней.', 'The mix is efficient: enabled channels in ' + segName + ' yield at least the segment average.');
   const sumHtml = '<div class="pmap-sum">'
     + kv(t('Бюджет', 'Budget'), fm(spendTot) + ' ' + MU())
     + kv(t('Давление', 'Pressure'), fmt(stock, 1))
-    + kv(t('Отклик по Хиллу', 'Hill response'), '+' + fmt((hillTerm - 1) * 100, 1) + '%')
+    + kv(t('Отклик по Хиллу', 'Hill response'), '+' + fmt(hillNow, 1) + '%')
     + kv(t('Доля бренд-каналов', 'Brand share'), pct(brandShare, 0))
     + '</div>';
-  const head = '<div class="pmap-bar"><div class="pmap-seg">' + segBtns + '</div><div class="pmap-seg">' + yBtns + '</div><div class="pmap-seg">' + modeBtns + '</div></div>';
-  const body = card(t('Карта инструментов: цена, охват и насыщение', 'Tool map: cost, reach and saturation'), head + '<div class="mt">' + svg + '</div>'
-    + (promoMode === 'hill' ? '<div class="mt"><div class="field-label">' + esc(t('Структура давления: бренд / средний / перф.', 'Pressure mix: brand / mid / perf.')) + '</div><div class="pstrip" style="width:100%;height:12px">' + bar + '</div><p class="hint mt">' + esc(t('λ переноса: бренд ' + fmt(MODEL.adstock.brand, 2) + ', средний ' + fmt(MODEL.adstock.mid, 2) + ', перф. ' + fmt(MODEL.adstock.perf, 2) + '; накопленное бренд-давление усиливает цифровые каналы.', 'Carry-over λ: brand ' + fmt(MODEL.adstock.brand, 2) + ', mid ' + fmt(MODEL.adstock.mid, 2) + ', perf. ' + fmt(MODEL.adstock.perf, 2) + '; accumulated brand pressure strengthens digital channels.')) + '</p></div>' : '')
+  const right = '<div class="pm-side">'
+    + '<div class="pm-side-h">' + esc(t('Кривая насыщения Хилла', 'Hill saturation curve')) + '<span class="pm-zones"><i style="background:var(--good)"></i>' + esc(t('рост', 'growth')) + '<i style="background:var(--accent)"></i>' + esc(t('рабочая', 'working')) + '<i style="background:var(--bad)"></i>' + esc(t('насыщение', 'saturation')) + '</span></div>'
+    + hillSvg
+    + '<div class="pm-ghost-txt" id="pm-ghost-txt" style="display:none"></div>'
+    + '<div class="mt"><div class="field-label">' + esc(t('Структура давления: бренд / средний / перф.', 'Pressure mix: brand / mid / perf.')) + '</div><div class="pstrip" style="width:100%;height:12px">' + bar + '</div></div>'
+    + '<div class="note ' + (low.length ? 'warn' : 'good') + ' mt"><div>' + esc(diag) + '</div><div class="row mt">'
+    + (low.length ? '<button type="button" class="btn sm" data-promo-opt="drop">' + esc(t('Отключить неэффективные', 'Drop inefficient')) + '</button>' : '')
+    + '<button type="button" class="btn sm" data-promo-opt="' + d.seg + '">' + esc(t('Оставить топ под ' + segName, 'Keep top for ' + segName)) + '</button>'
+    + '</div></div>'
     + '<div class="mt">' + sumHtml + '</div>'
-    + (warnings.length ? '<div class="note warn mt">' + warnings.map(esc).join('<br>') + '</div>' : ''),
-    { sub: t('Точка — инструмент: нажмите, чтобы включить или выключить его; пунктир — фронт Парето (наилучший охват при данной цене).', 'A point is a tool: click to toggle it; the dashed line is the Pareto frontier (best reach at a given cost).') });
-  return body;
+    + (warnings.length ? '<div class="note warn mt">' + warnings.map(esc).join('<br>') + '</div>' : '')
+    + '</div>';
+  const left = '<div class="pm-main">'
+    + '<div class="pmap-bar"><div class="pmap-seg">' + segBtns + '</div><div class="pmap-seg">' + modeBtns + '</div></div>'
+    + (promoMode === 'map' ? mapHtml : '<div class="pm-list">' + sorted.map(rowHtml).join('') + '</div>')
+    + '</div>';
+  return card(t('Карта инструментов: бюджет, отдача и насыщение', 'Tool map: budget, yield and saturation'),
+    '<div class="pm-grid">' + left + right + '</div>',
+    { sub: promoMode === 'map'
+      ? t('Карта отдачи: ось X — цена в логарифмической шкале, ось Y — отдача на 1 млн ₽; размер кружка — давление, цвет — класс адстока, точка внутри — цифровой канал; пунктир — фронт Парето. Нажмите на точку, чтобы включить или выключить инструмент.', 'Yield map: X is cost on a log scale, Y is yield per 1 RUB m; circle size is pressure, colour is the adstock class, the inner dot marks a digital channel; the dashed line is the Pareto frontier. Click a point to switch the tool on or off.')
+      : t('Строки отсортированы по отдаче на 1 млн ₽ в сегменте: верхняя полоска — доля бюджета, нижняя — доля эффекта; справа — прирост отклика по Хиллу при клике. Нажмите на строку, чтобы включить или выключить инструмент.', 'Rows are sorted by yield per 1 RUB m in the segment: the upper bar is the budget share, the lower bar the effect share; on the right is the Hill response gain from a click. Click a row to switch the tool on or off.') });
 }
 
 /* ---------- Вкладка «Продвижение» ---------- */
