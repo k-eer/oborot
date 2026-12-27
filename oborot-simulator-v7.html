@@ -4471,6 +4471,24 @@ function mobileBar() {
   return `<button class="btn" data-act="rail" aria-label="${t('Прогноз и предупреждения', 'Forecast and warnings')}">${icon('calc')}<span>${t('Прогноз', 'Forecast')}</span></button>
     <button class="btn primary grow" data-act="end">${icon('play')}<span>${t('Завершить период', 'End period')}</span></button>`;
 }
+/* ---------- кегль подписей SVG-карты: держим размер как у обычного текста ---------- */
+// SVG-карта растягивается по ширине карточки, поэтому кегль внутри viewBox умножается на масштаб.
+// Считаем масштаб по фактической ширине и задаём кегль так, чтобы на экране было 12,5 px (как в игре).
+function fitPromoMap() {
+  if (typeof document === 'undefined') return;
+  for (const svg of document.querySelectorAll('.pmap-svg')) {
+    const w = svg.getBoundingClientRect().width;
+    if (!w) continue;
+    const vb = svg.viewBox && svg.viewBox.baseVal, vbw = vb && vb.width ? vb.width : 320; // ширина системы координат графика
+    const scale = w / vbw;
+    svg.style.setProperty('--pmap-fs', (12.5 / scale).toFixed(3) + 'px');   // подписи точек — как обычный текст
+    svg.style.setProperty('--pmap-fs-a', (11.5 / scale).toFixed(3) + 'px'); // подписи осей
+  }
+}
+let PMAP_T = 0;
+function fitPromoMapSoon() { clearTimeout(PMAP_T); PMAP_T = setTimeout(fitPromoMap, 80); }
+if (typeof window !== 'undefined') window.addEventListener('resize', fitPromoMapSoon, { passive: true });
+
 function render() {
   if (!S) return;
   const c = me(), over = isOver();
@@ -4509,6 +4527,7 @@ function render() {
   if (sEl) sEl.classList.toggle('open', !!NAV_OPEN);
   if (rEl) rEl.classList.toggle('open', !!RAIL_OPEN);
   if (full || mainChanged) { if (typeof window !== 'undefined' && VIEW === 'map' && typeof window.__imapMount === 'function') { try { window.__imapMount(); } catch (err) { console.error(err); } } }
+  fitPromoMap();
   window.scrollTo(0, y);
   restoreFocus(f);
 }
@@ -4872,8 +4891,8 @@ const MK_CSS = "<style>"
   + ".pmap-seg button.on{background:var(--accent);color:#fff}"
   + ".pmap-pt{cursor:pointer}"
   + ".pmap-pt:hover{stroke:#fff;stroke-width:1.6}"
-  + ".pmap-lbl{font-size:9px;fill:var(--muted);font-weight:600}"
-  + ".pmap-axis{font-size:9px;fill:var(--faint)}"
+  + ".pmap-lbl{font-size:var(--pmap-fs,9px);fill:var(--muted);font-weight:600}"
+  + ".pmap-axis{font-size:var(--pmap-fs-a,9px);fill:var(--faint)}"
   + ".pstrip{display:inline-flex;height:8px;width:74px;border-radius:4px;overflow:hidden;background:var(--surface-2);vertical-align:middle}"
   + ".pstrip i{display:block;height:100%}"
   + ".pbadge{display:inline-block;padding:1px 6px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.02em}"
@@ -5200,26 +5219,28 @@ function promoMapCard(p) {
     let pts = '', lbl = '', front = '';
     for (const it of list) {
       const val = promoY === 'raw' ? it.raw : it.eff, x = xOf(it.cost), y = yOf(val);
-      const rad = 3.4 + 3.2 * Math.sqrt(Math.max(0, it.press) / maxPress);
+      const rad = 2.1 + 1.9 * Math.sqrt(Math.max(0, it.press) / maxPress);
       const col = PROMO_CLS_COLOR[it.cls];
       const tip = tn(it.T.n) + ' · ' + fmt(it.cost, 1) + ' ' + MU() + ' · охват ' + fmt(val, 0) + '% · digF ' + fmt(it.digF, 2) + ' · ' + fmt(it.perM, 2) + ' ' + t('ед. давления на 1 млн', 'pressure units per 1m') + ' · ' + promoClsName(it.cls) + (it.on ? ' · ' + t('включён', 'on') : ' · ' + t('выключен', 'off'));
-      pts += '<circle class="pmap-pt" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-tip="' + esc(tip) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.95 : 0.22) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.6 : 0.8) + '"' + (it.on ? '' : ' stroke-dasharray="2 2"') + '></circle>';
-      if (it.on) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 3.4).toFixed(1) + '" fill="none" stroke="' + col + '" stroke-opacity="0.55" stroke-width="1.2"></circle>';
+      pts += '<circle class="pmap-pt" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-tip="' + esc(tip) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.95 : 0.22) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.1 : 0.6) + '"' + (it.on ? '' : ' stroke-dasharray="1.4 1.4"') + '></circle>';
+      if (it.on) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 2.1).toFixed(1) + '" fill="none" stroke="' + col + '" stroke-opacity="0.55" stroke-width="0.9"></circle>';
     }
-    if (pareto.length > 1) front = '<polyline points="' + pareto.map((it) => xOf(it.cost).toFixed(1) + ',' + yOf(promoY === 'raw' ? it.raw : it.eff).toFixed(1)).join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="5 4" stroke-opacity="0.75"></polyline>';
+    if (pareto.length > 1) front = '<polyline points="' + pareto.map((it) => xOf(it.cost).toFixed(1) + ',' + yOf(promoY === 'raw' ? it.raw : it.eff).toFixed(1)).join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.8"></polyline>';
     // подписи без наложения: кандидатные позиции вокруг точки с проверкой пересечений
     const labels = list.filter((it) => it.on || pareto.includes(it)).slice(0, 10);
     const placed = [];
     const hits = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
     for (const it of labels) {
       const val = promoY === 'raw' ? it.raw : it.eff, px = xOf(it.cost), py = yOf(val);
-      const txt = it.T.n.length > 14 ? it.T.n.slice(0, 13) + '…' : it.T.n, w = txt.length * 5.0 + 3, h = 10;
-      const cands = [[5, -5, 'start'], [5, 9, 'start'], [-5, -5, 'end'], [-5, 9, 'end'], [-w / 2, -11, 'middle'], [-w / 2, 17, 'middle'],
-        [5, -18, 'start'], [5, 21, 'start'], [-5, -18, 'end'], [-5, 21, 'end'], [-w / 2, -24, 'middle'], [-w / 2, 30, 'middle'],
-        [5, -30, 'start'], [-5, -30, 'end'], [5, 33, 'start'], [-5, 33, 'end'], [-w / 2, -36, 'middle'], [-w / 2, 42, 'middle']];
+      const full = tn(it.T.n), txt = full.length > 16 ? full.slice(0, 15) + '…' : full, w = txt.length * 3.2 + 2;
+      const rad = 2.1 + 1.9 * Math.sqrt(Math.max(0, it.press) / maxPress); // радиус маркера — тот же, что при отрисовке
+      const gx = rad + 1.6, gy = rad + 0.8; // отступ подписи от маркера
+      const cands = [[gx, -gy, 'start'], [gx, gy + 2, 'start'], [-gx, -gy, 'end'], [-gx, gy + 2, 'end'], [-w / 2, -gy - 3, 'middle'], [-w / 2, gy + 5, 'middle'],
+        [gx, -gy - 7, 'start'], [gx, gy + 9, 'start'], [-gx, -gy - 7, 'end'], [-gx, gy + 9, 'end'], [-w / 2, -gy - 10, 'middle'], [-w / 2, gy + 12, 'middle'],
+        [gx, -gy - 14, 'start'], [-gx, -gy - 14, 'end'], [gx, gy + 16, 'start'], [-gx, gy + 16, 'end'], [-w / 2, -gy - 17, 'middle'], [-w / 2, gy + 19, 'middle']];
       for (const [dx, dy, anc] of cands) {
         const x0 = anc === 'start' ? px + dx : anc === 'end' ? px + dx - w : px + dx - w / 2;
-        const box = { x0: x0 - 1.5, x1: x0 + w + 1.5, y0: py + dy - 9, y1: py + dy + 3 };
+        const box = { x0: x0 - 1, x1: x0 + w + 1, y0: py + dy - 6, y1: py + dy + 2 };
         if (box.x0 < L - 2 || box.x1 > W - Rr + 2 || box.y0 < TP - 2 || box.y1 > H - BB + 2) continue;
         if (placed.some((b) => hits(box, b))) continue;
         placed.push(box);
@@ -5229,8 +5250,8 @@ function promoMapCard(p) {
       }
     }
     svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="pmap-svg" style="width:100%;height:auto" role="img" aria-label="' + esc(t('Карта инструментов: цена и охват', 'Tool map: cost and reach')) + '">'
-      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="1"></line>'
-      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="1"></line>'
+      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
+      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
       + front + pts + lbl
       + '<text class="pmap-axis" x="' + (W - Rr) + '" y="' + (H - BB + 14) + '" text-anchor="end">' + esc(MU()) + '</text>'
       + '<text class="pmap-axis" x="' + L + '" y="' + (TP - 6) + '">' + esc(t('охват, %', 'reach, %')) + '</text>'
@@ -5241,11 +5262,11 @@ function promoMapCard(p) {
     let path = '', n = 40;
     for (let i = 0; i <= n; i++) { const sv = sMax * i / n; path += (i ? 'L' : 'M') + xOf(sv).toFixed(1) + ' ' + yOf(adMax * 100 * Math.pow(sv, gam) / (Kq + Math.pow(sv, gam))).toFixed(1) + ' '; }
     svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="pmap-svg" style="width:100%;height:auto" role="img" aria-label="' + esc(t('Кривая насыщения рекламного отклика', 'Advertising response saturation curve')) + '">'
-      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="1"></line>'
-      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="1"></line>'
-      + '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2"></path>'
-      + '<line x1="' + xOf(stock).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(stock).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--good)" stroke-width="1.6"></line>'
-      + '<line x1="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4 4"></line>'
+      + '<line x1="' + L + '" y1="' + (H - BB) + '" x2="' + (W - Rr) + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
+      + '<line x1="' + L + '" y1="' + TP + '" x2="' + L + '" y2="' + (H - BB) + '" stroke="var(--line)" stroke-width="0.7"></line>'
+      + '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="1.5"></path>'
+      + '<line x1="' + xOf(stock).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(stock).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--good)" stroke-width="1.2"></line>'
+      + '<line x1="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y1="' + TP + '" x2="' + xOf(AB.K * P.adRef * tf).toFixed(1) + '" y2="' + (H - BB) + '" stroke="var(--warn)" stroke-width="0.9" stroke-dasharray="4 4"></line>'
       + '<text class="pmap-lbl" x="' + (xOf(stock) + 5).toFixed(1) + '" y="' + (TP + 10) + '">' + esc(t('текущий микс', 'current mix')) + '</text>'
       + '<text class="pmap-lbl" x="' + (xOf(AB.K * P.adRef * tf) + 5).toFixed(1) + '" y="' + (TP + 22) + '">' + esc(t('полунасыщение', 'half-saturation')) + '</text>'
       + '<text class="pmap-axis" x="' + (W - Rr) + '" y="' + (H - BB + 14) + '" text-anchor="end">' + esc(t('давление', 'pressure')) + '</text>'
