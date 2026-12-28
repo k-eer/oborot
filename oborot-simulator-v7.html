@@ -5363,7 +5363,7 @@ function promoMapCard(p) {
   const tipOf = (it) => tn(it.T.n) + ' · ' + fmt(it.cost, 1) + ' ' + MU() + ' · ' + fmt(it.ret, 2) + ' ' + t('ед. давления на 1 млн ₽', 'pressure units per 1 RUB m') + ' · ' + promoClsName(it.cls) + (it.on ? ' · ' + t('включён', 'on') : ' · ' + t('выключен', 'off'));
   const verdictTxt = (v) => v === 'good' ? t('выгодно', 'efficient') : v === 'bad' ? t('переплата', 'overspend') : v === 'mid' ? t('норма', 'ok') : t('0% в ' + segName, '0% in ' + segName);
 
-  const segBtns = SKEYS.map((sg) => '<button type="button" data-promo-seg="' + sg + '" class="' + (d.seg === sg ? 'on' : '') + '">' + (sg === 'c' ? 'B2C' : sg === 'b' ? 'B2B' : 'B2G') + '</button>').join('');
+  const segBtns = SKEYS.map((sg) => '<button type="button" data-promo-seg="' + sg + '" class="' + (d.seg === sg ? 'on' : '') + '" aria-pressed="' + (d.seg === sg) + '" aria-label="' + esc(t('Сегмент ', 'Segment ') + (sg === 'c' ? 'B2C' : sg === 'b' ? 'B2B' : 'B2G')) + '">' + (sg === 'c' ? 'B2C' : sg === 'b' ? 'B2B' : 'B2G') + '</button>').join('');
   // ---- вид 2: квадрантная карта «цена (лог. шкала) × отдача на 1 млн ₽» ----
   let mapHtml = '';
   {
