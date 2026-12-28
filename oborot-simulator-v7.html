@@ -5251,6 +5251,14 @@ if (typeof document !== 'undefined') {
     if (tx) tx.textContent = '';
     Array.prototype.forEach.call(document.querySelectorAll('.pm-row.hov, .pmap-pt.hov'), (x) => x.classList.remove('hov'));
   };
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-promo-toggle]') : null;
+    if (!el) return;
+    ev.preventDefault();
+    const tg = el.getAttribute('data-promo-toggle');
+    setPath(D(), tg, !getPath(D(), tg)); afterChange();
+  });
   document.addEventListener('pointerover', ghostShow);
   document.addEventListener('pointerout', ghostHide);
 }
@@ -5396,7 +5404,7 @@ function promoMapCard(p) {
     let pts = '';
     for (const it of list) {
       const x = mx(it.cost), y = my(it.ret), col = PROMO_CLS_COLOR[it.cls], rad = radOf(it);
-      pts += '<circle class="pmap-pt' + (it.on ? ' on' : '') + '" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-promo-hover="' + it.k + '" data-tip="' + esc(tipOf(it)) + '" data-ghost-x="' + gxOf(it).toFixed(1) + '" data-ghost-y="' + gyOf(it).toFixed(1) + '" data-ghost-text="' + esc(ghostTxt(it)) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.92 : 0.14) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.1 : 0.7) + '" stroke-opacity="' + (it.on ? 1 : 0.55) + '"></circle>';
+      pts += '<circle class="pmap-pt' + (it.on ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' + it.on + '" aria-label="' + esc(tipOf(it)) + '" data-promo-toggle="prod.' + p + '.promo.' + it.k + '" data-promo-hover="' + it.k + '" data-tip="' + esc(tipOf(it)) + '" data-ghost-x="' + gxOf(it).toFixed(1) + '" data-ghost-y="' + gyOf(it).toFixed(1) + '" data-ghost-text="' + esc(ghostTxt(it)) + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (it.on ? 0.92 : 0.14) + '" stroke="' + col + '" stroke-width="' + (it.on ? 1.1 : 0.7) + '" stroke-opacity="' + (it.on ? 1 : 0.55) + '"></circle>';
       if (it.on) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 1.8).toFixed(1) + '" fill="none" stroke="' + col + '" stroke-opacity="0.5" stroke-width="0.8" pointer-events="none"></circle>';
       if (it.T.dig) pts += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + Math.max(0.7, rad * 0.3).toFixed(1) + '" fill="var(--surface)" pointer-events="none"></circle>';
     }
