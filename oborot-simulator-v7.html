@@ -5468,7 +5468,7 @@ function promoMapCard(p) {
   const right = '<div class="pm-side">'
     + '<div class="pm-side-h">' + esc(t('Кривая насыщения Хилла', 'Hill saturation curve')) + '<span class="pm-zones"><i style="background:var(--good)"></i>' + esc(t('рост', 'growth')) + '<i style="background:var(--accent)"></i>' + esc(t('рабочая', 'working')) + '<i style="background:var(--bad)"></i>' + esc(t('насыщение', 'saturation')) + '</span></div>'
     + hillSvg
-    + '<div class="pm-ghost-txt" id="pm-ghost-txt"></div>'
+    + '<div class="pm-ghost-txt" id="pm-ghost-txt" aria-live="polite"></div>'
     + '<div class="mt"><div class="field-label">' + esc(t('Структура давления: бренд / средний / перф.', 'Pressure mix: brand / mid / perf.')) + '</div><div class="pstrip" style="width:100%;height:12px">' + bar + '</div></div>'
     + '<div class="note ' + (low.length ? 'warn' : 'good') + ' mt"><div>' + esc(diag) + '</div><div class="row mt">'
     + (low.length ? '<button type="button" class="btn sm" data-promo-opt="drop">' + esc(t('Отключить неэффективные', 'Drop inefficient')) + '</button>' : '')
